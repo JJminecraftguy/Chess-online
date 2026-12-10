@@ -21,7 +21,7 @@
   .sq { position:absolute; top:0; left:0; width:12.5%; height:12.5%; }
   .sq.last, .sq.sel { background:rgba(255,255,51,.5); }
   .sq.check { background:radial-gradient(circle, #ff0000 0%, rgba(231,0,0,.6) 40%, transparent 75%); }
-  .sq.hint::before { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%;
+  .sq.hint::before { content:""; position:absolute; left:33.5%; top:33.5%; width:33%; height:33%;
                      border-radius:50%; background:var(--hint); }
   .sq.cap::before { content:""; position:absolute; inset:0; border-radius:50%;
                     border:1.25cqw solid var(--hint); }   /* fills the square; 1.25cqw = 10% of a square */
@@ -37,7 +37,7 @@
   /* 3. pieces */
   #pieces { pointer-events:none; }
   .pc { position:absolute; top:0; left:0; width:12.5%; height:12.5%; background:center/100% no-repeat; }
-  .pc.anim { transition:transform 180ms ease; }   /* click-move slide */
+  .pc.anim { transition:transform 180ms ease-in-out; }   /* click-move slide */
   .pc.drag { z-index:10; transition:none; }
   #board.grab { cursor:grabbing; }
 
@@ -72,7 +72,7 @@
   @keyframes b-slidein { from { opacity:0; top:calc(var(--ty, var(--y)) + 20%); } }
   @keyframes b-textshrink { to { opacity:0; transform:scaleX(0); } }
   @keyframes b-growin { from { opacity:0; left:50%; top:62.5%; scale:.4; } to { left:50%; top:62.5%; scale:1; } }
-  @keyframes b-corner { from { left:50%; top:62.5%; scale:1; } }
+  @keyframes b-corner { from { left:50%; top:62.5%; scale:1; } to { left:var(--x); top:var(--y); scale:.55; } }
   @keyframes b-bg { from { opacity:0; width:80%; } }   /* the pill squeezes into the circle */
 
   /* promotion picker */
@@ -83,6 +83,27 @@
   #promo .cancel { aspect-ratio:2 / 1; background:#f1f1f1; display:grid; place-items:center; }
   #promo .cancel:hover { background-color:#e4e4e4; }
   #promo .cancel svg { width:14%; stroke:#828282; stroke-width:3; stroke-linecap:round; }
+
+  /* promotion: chess.com-style shadow, hover scale and open/close animation */
+  #promo { overflow:visible; box-shadow:3px 3px 10px rgba(0,0,0,.65); }
+  #promo .cancel { border-radius:3px 3px 0 0; }
+  #promo.top .cancel { border-radius:0 0 3px 3px; }
+  #promo div:not(.cancel) { background-position:center bottom; transition:transform .15s cubic-bezier(.16,1,.3,1); }
+  #promo div:not(.cancel):hover { background-color:transparent; transform:scale(1.15); }
+  #promo.open { animation:promo-in 333ms cubic-bezier(.34,1.56,.64,1) both; }
+  #promo.open.top { animation-name:promo-in-top; }
+  #promo.open > div { animation:promo-fade 333ms both; }
+  #promo.closing { pointer-events:none; animation:promo-out .2s cubic-bezier(.32,0,.67,0) forwards; }
+  #promo.closing.top { animation-name:promo-out-top; }
+  #promo.closing > div { opacity:0; transition:opacity 80ms; }
+  #promo.closing > div:nth-child(1) { transition-delay:150ms; }   /* queen last */
+  #promo.closing > div:nth-child(2) { transition-delay:100ms; }
+  #promo.closing > div:nth-child(3) { transition-delay:50ms; }
+  @keyframes promo-in      { from { clip-path:inset(100% -30px -30px -30px); } to { clip-path:inset(-30px); } }
+  @keyframes promo-in-top  { from { clip-path:inset(-30px -30px 100% -30px); } to { clip-path:inset(-30px); } }
+  @keyframes promo-out     { from { clip-path:inset(-30px); } to { clip-path:inset(100% -30px -30px -30px); } }
+  @keyframes promo-out-top { from { clip-path:inset(-30px); } to { clip-path:inset(-30px -30px 100% -30px); } }
+  @keyframes promo-fade { from { opacity:0; } }
 
   aside { width:min(92vw, 300px); background:var(--panel); border-radius:6px; padding:16px; }
   #status { font-weight:700; font-size:17px; margin-bottom:12px; }
@@ -309,6 +330,14 @@ function ghost({ sq, p }, mover) {
   requestAnimationFrame(tick);
 }
 
+function hidePromo() {
+  pendingPromo = null;
+  promoEl.classList.remove("open");
+  promoEl.classList.add("closing");
+  clearTimeout(hidePromo.t);
+  hidePromo.t = setTimeout(() => { promoEl.style.display = "none"; promoEl.classList.remove("closing"); }, 200);
+}
+
 function showPromo(from, to, anim) {
   pendingPromo = { from, to };
   const color = chess.turn();
@@ -317,16 +346,21 @@ function showPromo(from, to, anim) {
   for (const t of [4, 1, 3, 2]) {            // queen, knight, rook, bishop (chess.com order)
     const d = document.createElement("div");
     d.style.backgroundImage = imgFor(color, t);
-    d.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; play(from, to, t, anim); };
+    d.onpointerdown = e => { e.stopPropagation(); hidePromo(); play(from, to, t, anim); };
     promoEl.appendChild(d);
   }
   const cancel = document.createElement("div");          // half-height cancel section
   cancel.className = "cancel";
   cancel.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
-  cancel.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; render(); };
+  cancel.onpointerdown = e => { e.stopPropagation(); hidePromo(); render(); };
   promoEl.appendChild(cancel);
   const fromTop = y === 0;
+  clearTimeout(hidePromo.t);
   promoEl.style.display = "flex";
+  promoEl.classList.remove("open", "closing", "top");
+  void promoEl.offsetWidth;                                  // restart the open animation
+  promoEl.classList.add("open");
+  if (fromTop) promoEl.classList.add("top");
   promoEl.style.flexDirection = fromTop ? "column" : "column-reverse";
   promoEl.style.left = x * 12.5 + "%";
   promoEl.style.top = fromTop ? "0" : "auto";
@@ -337,7 +371,7 @@ function showPromo(from, to, anim) {
 boardEl.addEventListener("pointerdown", e => {
   if (e.button === 2) { rightFrom = squareAt(e); boardEl.setPointerCapture(e.pointerId); return; }
   if (marks.size || arrows.size) { marks.clear(); arrows.clear(); drawMarks(); }   // left click clears marks
-  if (pendingPromo) { promoEl.style.display = "none"; pendingPromo = null; render(); return; }
+  if (pendingPromo) { hidePromo(); render(); return; }
   const sq = squareAt(e); if (!sq) return;
   if (sel && sel !== sq && tryMove(sel, sq, true)) return;   // click-move: animate
   const p = chess.pieceAt(sq);
