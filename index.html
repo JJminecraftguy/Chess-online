@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chess</title>
 <style>
-  :root { --bg:#312e2b; --panel:#262421; --text:#e8e6e3; --muted:#9e9b98; --green:#81b64c; --hint:rgba(0,0,0,.25); --light:#eeeed2; --dark:#769656; }
+  :root { --bg:#312e2b; --panel:#262421; --text:#e8e6e3; --muted:#9e9b98; --green:#81b64c; --hint:rgba(0,0,0,.14); --light:#eeeed2; --dark:#769656; }
   * { box-sizing:border-box; }
   body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; margin:0; min-height:100vh; background:var(--bg); color:var(--text);
          font:15px/1.4 "Segoe UI", system-ui, sans-serif; display:flex; flex-wrap:wrap;
@@ -34,6 +34,7 @@
   /* 3. pieces */
   #pieces { pointer-events:none; }
   .pc { position:absolute; top:0; left:0; width:12.5%; height:12.5%; background:center/100% no-repeat; }
+  .pc.anim { transition:transform .2s ease; }   /* click-move slide */
   .pc.drag { z-index:10; transition:none; }
   #board.grab { cursor:grabbing; }
 
@@ -154,21 +155,39 @@ function select(sq) {
   render();
 }
 
-function tryMove(from, to) {
+function tryMove(from, to, anim = false) {
   const m = targets.get(to);
   if (!m) return false;
-  if (m.promotion !== undefined) { showPromo(from, to); return true; }
-  play(from, to);
+  if (m.promotion !== undefined) { showPromo(from, to, anim); return true; }
+  play(from, to, undefined, anim);
   return true;
 }
 
-function play(from, to, promotion) {
+function play(from, to, promotion, anim = false) {
+  const m = targets.get(to);
   chess.move(promotion === undefined ? { from, to } : { from, to, promotion });
   last = { from, to };
   select(null);
+  if (!anim) return;
+  slide(from, to);
+  if (m.kind === 3) {                                   // castling: slide the rook too
+    const r = to[1];
+    to[0] === "g" ? slide("h" + r, "f" + r) : slide("a" + r, "d" + r);
+  }
 }
 
-function showPromo(from, to) {
+// start the piece on its old square, then let the CSS transition carry it to the new one
+function slide(from, to) {
+  const el = pcLayer.querySelector(`[data-sq="${to}"]`);
+  if (!el) return;
+  place(el, from);
+  el.getBoundingClientRect();                           // force reflow so the start position sticks
+  el.classList.add("anim");
+  place(el, to);
+  el.addEventListener("transitionend", () => el.classList.remove("anim"), { once: true });
+}
+
+function showPromo(from, to, anim) {
   pendingPromo = { from, to };
   const color = chess.turn();
   const [x, y] = xy(to);
@@ -176,7 +195,7 @@ function showPromo(from, to) {
   for (const t of [4, 1, 3, 2]) {            // queen, knight, rook, bishop (chess.com order)
     const d = document.createElement("div");
     d.style.backgroundImage = imgFor(color, t);
-    d.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; play(from, to, t); };
+    d.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; play(from, to, t, anim); };
     promoEl.appendChild(d);
   }
   const fromTop = y === 0;
@@ -191,7 +210,7 @@ function showPromo(from, to) {
 boardEl.addEventListener("pointerdown", e => {
   if (pendingPromo) { promoEl.style.display = "none"; pendingPromo = null; render(); return; }
   const sq = squareAt(e); if (!sq) return;
-  if (sel && sel !== sq && tryMove(sel, sq)) return;
+  if (sel && sel !== sq && tryMove(sel, sq, true)) return;   // click-move: animate
   const p = chess.pieceAt(sq);
   if (p && p.color === chess.turn() && !chess.isGameOver()) {
     const reclick = sel === sq;
@@ -223,7 +242,7 @@ boardEl.addEventListener("pointerup", e => {
   hoverEl?.classList.remove("hover"); hoverEl = null;
   boardEl.classList.remove("grab");
   const sq = squareAt(e), d = drag; drag = null;
-  if (sq && sq !== d.from && tryMove(d.from, sq)) return;
+  if (sq && sq !== d.from && tryMove(d.from, sq, false)) return;   // drag-drop: no animation
   if (sq === d.from && d.reclick && !d.moved) { select(null); return; }  // second click deselects
   render();                                                              // snap back
 });
