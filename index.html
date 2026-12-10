@@ -29,7 +29,9 @@
 
   /* coordinates: chess.com's system-font stack at weight 600, opposite square colour */
   #coords { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-  #coords text { font-family:-apple-system, system-ui, "Segoe UI", Helvetica, Arial, "Liberation Sans", sans-serif; font-weight:600; font-size:2.8px; }
+  #coords text { font-family:var(--coord-font); }
+  :root { --coord-font:-apple-system, system-ui, "Segoe UI", Helvetica, Arial, "Liberation Sans", sans-serif; }
+  #coords text { font-weight:600; font-size:2.8px; }
 
   /* 3. pieces */
   #pieces { pointer-events:none; }
@@ -37,6 +39,31 @@
   .pc.anim { transition:transform .2s ease; }   /* click-move slide */
   .pc.drag { z-index:10; transition:none; }
   #board.grab { cursor:grabbing; }
+  .pc.hide { opacity:0; }
+
+  /* game-over badges */
+  .badge { position:absolute; top:0; left:0; width:12.5%; height:12.5%; pointer-events:none; z-index:15; }
+  .badge .b { position:absolute; width:42%; height:42%; top:-12%; right:-12%; border-radius:50%;
+              display:grid; place-items:center; box-shadow:0 2px 4px rgba(0,0,0,.45); }
+  .badge.lose .b { background:#e02828; }
+  .badge.win .b  { background:#81b64c; }
+  .badge.draw .b { background:#8b8987; color:#fff; font:700 2.4cqw system-ui, sans-serif; }
+  .badge .b i { width:85%; height:85%; background:center/contain no-repeat;
+                filter:brightness(0) invert(1); transform:rotate(-90deg); }
+  .badge.win .b svg { width:62%; fill:#fff; }
+  /* loser: full-size king tips over, then shrinks into the red badge */
+  .badge.lose.anim .b, .badge.lose.anim .b i { animation:1s ease forwards; }
+  .badge.lose.anim .b   { animation-name:fall; }
+  .badge.lose.anim .b i { animation-name:tip; }
+  @keyframes fall { 0%, 45% { top:29%; right:29%; transform:scale(2.4); background:transparent; box-shadow:none; } }
+  @keyframes tip  { 0% { transform:rotate(0); filter:none; } 45% { transform:rotate(-90deg); filter:none; } }
+  /* winner / draw: pop in */
+  .badge.win.anim .b, .badge.draw.anim .b { animation:pop .35s .8s both cubic-bezier(.3,1.6,.6,1); }
+  @keyframes pop { from { transform:scale(0); } }
+  .toast { position:absolute; left:50%; top:50%; z-index:30; pointer-events:none; white-space:nowrap;
+           translate:-50% -50%; background:rgba(0,0,0,.75); color:#fff; font:700 4.5cqw system-ui, sans-serif;
+           padding:1.6cqw 3.5cqw; border-radius:1.2cqw; animation:toast 2s ease forwards; }
+  @keyframes toast { 0% { opacity:0; scale:.8; } 12%, 75% { opacity:1; scale:1; } 100% { opacity:0; } }
 
   /* promotion picker */
   #promo { position:absolute; display:none; flex-direction:column; width:12.5%; z-index:20;
@@ -87,7 +114,7 @@ const sqLayer = document.getElementById("squares");
 const pcLayer = document.getElementById("pieces");
 const promoEl = document.getElementById("promo");
 
-let flipped = false, sel = null, targets = new Map(), last = null, drag = null, pendingPromo = null;
+let endAnimated = false, flipped = false, sel = null, targets = new Map(), last = null, drag = null, pendingPromo = null;
 
 // preload all 12 pieces
 for (const c of "wb") for (const t of TYPES) new Image().src = `${IMG}${c}${t}.png`;
@@ -135,6 +162,7 @@ function render() {
     p.style.backgroundImage = imgFor(cell.color, cell.type);
     place(p, cell.square); pcLayer.appendChild(p);
   }
+  if (chess.isGameOver()) addBadges();
   const checkSq = chess.inCheck() ? chess.findPiece({ color: chess.turn(), type: 5 })[0] : null;
   for (const [sq, el] of Object.entries(sqEls)) {
     place(el, sq);
@@ -146,6 +174,44 @@ function render() {
     if (t) el.classList.add(t.captured !== undefined ? "cap" : "hint");
   }
   updatePanel();
+}
+
+const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 17h18v3H3zM2 6l5 4.5L12 3l5 7.5L22 6l-2 10H4z"/></svg>';
+
+function addBadges() {
+  const anim = !endAnimated; endAnimated = true;          // animate once, static on later renders
+  const k = c => chess.findPiece({ color: c, type: 5 })[0];
+  if (chess.isCheckmate()) {
+    const loser = chess.turn();
+    badge(k(loser), "lose", loser, anim);
+    badge(k(1 - loser), "win", 1 - loser, anim);
+    if (anim) toast("Checkmate");
+  } else {
+    badge(k(0), "draw", 0, anim); badge(k(1), "draw", 1, anim);
+    if (anim) toast(chess.isStalemate() ? "Stalemate" : "Draw");
+  }
+}
+
+function badge(sq, kind, color, anim) {
+  const w = document.createElement("div"), b = document.createElement("div");
+  w.className = `badge ${kind}${anim ? " anim" : ""}`; b.className = "b"; place(w, sq);
+  if (kind === "lose") {
+    const i = document.createElement("i");
+    i.style.backgroundImage = imgFor(color, 5); b.appendChild(i);
+    if (anim) {                                             // hide the real king while its copy tips over
+      const pc = pcLayer.querySelector(`[data-sq="${sq}"]`);
+      pc?.classList.add("hide");
+      setTimeout(() => pc?.classList.remove("hide"), 450);
+    }
+  } else if (kind === "win") b.innerHTML = CROWN;
+  else b.textContent = "½";
+  w.appendChild(b); pcLayer.appendChild(w);
+}
+
+function toast(text) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = text; boardEl.appendChild(t);
+  t.addEventListener("animationend", () => t.remove());
 }
 
 function select(sq) {
@@ -267,13 +333,13 @@ function updatePanel() {
 }
 
 document.getElementById("undo").onclick = () => {
-  chess.undo();
+  chess.undo(); endAnimated = false;
   const h = chess.history({ verbose: true }), m = h[h.length - 1];
   last = m ? { from: m.from, to: m.to } : null;
   select(null);
 };
 document.getElementById("flip").onclick = () => { flipped = !flipped; render(); };
-document.getElementById("new").onclick = () => { chess.reset(); last = null; select(null); };
+document.getElementById("new").onclick = () => { chess.reset(); last = null; endAnimated = false; select(null); };
 
 render();
 </script>
