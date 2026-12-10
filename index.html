@@ -307,11 +307,11 @@ function showPromo(from, to, anim) {
     d.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; play(from, to, t, anim); };
     promoEl.appendChild(d);
   }
-  const x = document.createElement("div");               // half-height cancel section
-  x.className = "cancel";
-  x.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
-  x.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; render(); };
-  promoEl.appendChild(x);
+  const cancel = document.createElement("div");          // half-height cancel section
+  cancel.className = "cancel";
+  cancel.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+  cancel.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; render(); };
+  promoEl.appendChild(cancel);
   const fromTop = y === 0;
   promoEl.style.display = "flex";
   promoEl.style.flexDirection = fromTop ? "column" : "column-reverse";
