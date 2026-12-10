@@ -26,12 +26,13 @@
   .sq.cap::before { content:""; position:absolute; inset:0; border-radius:50%;
                     border:1.25cqw solid var(--hint); }   /* fills the square; 1.25cqw = 10% of a square */
   .sq.hover { box-shadow:inset 0 0 0 .5cqw rgba(255,255,255,.65); }
+  .sq.mark { background:rgba(235,97,80,.8); }            /* right-click mark */
+  #arrows { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:12; }
 
   /* coordinates: chess.com's system-font stack at weight 600, opposite square colour */
   #coords { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-  #coords text { font-family:var(--coord-font); }
   :root { --coord-font:-apple-system, system-ui, "Segoe UI", Helvetica, Arial, "Liberation Sans", sans-serif; }
-  #coords text { font-weight:600; font-size:2.8px; }
+  #coords text { font-family:var(--coord-font); font-weight:600; font-size:2.8px; }
 
   /* 3. pieces */
   #pieces { pointer-events:none; }
@@ -65,14 +66,13 @@
   .badge.win { --c:#81b64c; --t:#5d9948; }
   .badge.draw { --c:#4f4d4b; --t:#4f4d4b; }
   .badge.top { --bt:0%; --it:50%; }    /* big icon centred in the space below the bubble */
-  .badge.right { --br:0%; }
-  .badge.right { --bx:83%; }
+  .badge.right { --br:0%; --bx:83%; }
   .badge .bubble { position:absolute; top:-9%; left:var(--l0); height:34%;
                    display:flex; align-items:center; justify-content:center; overflow:hidden;
                    padding:0 1.1cqw; box-sizing:border-box; border-radius:99px; white-space:nowrap;
-                   font:700 2.2cqw system-ui, sans-serif; z-index:2; opacity:0; box-shadow:0 2px 4px rgba(0,0,0,.45); }
+                   font:700 2.2cqw system-ui, sans-serif; z-index:2; opacity:0; box-shadow:0 2px 4px rgba(0,0,0,.45);
+                   color:transparent; }
   .badge.top .bubble { top:0; }
-  .badge .bubble { color:transparent; }
   .badge .bubble.go { animation:bubble 1.6s ease forwards; }
   @keyframes bubble {
     0% { transform:scale(.6); opacity:0; left:var(--l0); width:var(--w); background:#fff; }
@@ -86,17 +86,12 @@
     0% { top:var(--it); right:33%; transform:scale(0); background:transparent; box-shadow:none; }
     12%, 55% { top:var(--it); right:33%; transform:scale(1.9); background:transparent; box-shadow:none; }
     72%, 99% { top:var(--bt); right:var(--br); transform:scale(1); background:transparent; box-shadow:none; } }
-  .toast { position:absolute; left:50%; top:50%; z-index:30; pointer-events:none; white-space:nowrap;
-           translate:-50% -50%; background:rgba(0,0,0,.75); color:#fff; font:700 4.5cqw system-ui, sans-serif;
-           padding:1.6cqw 3.5cqw; border-radius:1.2cqw; animation:toast 2s ease forwards; }
-  @keyframes toast { 0% { opacity:0; scale:.8; } 12%, 75% { opacity:1; scale:1; } 100% { opacity:0; } }
 
   /* promotion picker */
-  #promo { position:absolute; display:none; flex-direction:column; width:12.5%; z-index:20;
+  #promo { position:absolute; display:none; flex-direction:column; width:12.5%; z-index:20; overflow:hidden;
            background:#fff; box-shadow:0 4px 18px rgba(0,0,0,.6); border-radius:3px; }
   #promo div { aspect-ratio:1; background:center/100% no-repeat; cursor:pointer; }
   #promo div:hover { background-color:#ddd; }
-  #promo { overflow:hidden; }
   #promo .cancel { aspect-ratio:2 / 1; background:#f1f1f1; display:grid; place-items:center; }
   #promo .cancel:hover { background-color:#e4e4e4; }
   #promo .cancel svg { width:14%; stroke:#828282; stroke-width:3; stroke-linecap:round; }
@@ -119,6 +114,7 @@
   <div class="layer" id="squares"></div>
   <svg id="coords" viewBox="0 0 100 100" aria-hidden="true"></svg>
   <div class="layer" id="pieces"></div>
+  <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
   <div id="promo"></div>
 </div>
 <aside>
@@ -145,6 +141,7 @@ const pcLayer = document.getElementById("pieces");
 const promoEl = document.getElementById("promo");
 
 let endAnimated = false, flipped = false, sel = null, targets = new Map(), last = null, drag = null, pendingPromo = null;
+const marks = new Set(), arrows = new Set(); let rightFrom = null;
 
 // preload all 12 pieces
 for (const c of "wb") for (const t of TYPES) new Image().src = `${IMG}${c}${t}.png`;
@@ -203,9 +200,37 @@ function render() {
     const t = targets.get(sq);
     if (t) el.classList.add(t.captured !== undefined ? "cap" : "hint");
   }
+  drawMarks();
   updatePanel();
 }
 
+// ---- right-click marks + arrows ----
+function drawMarks() {
+  for (const [sq, el] of Object.entries(sqEls)) el.classList.toggle("mark", marks.has(sq));
+  let svg = "";
+  for (const k of arrows) svg += arrowSvg(...k.split("-"));
+  document.getElementById("arrows").innerHTML = `<g opacity=".8">${svg}</g>`;  // group opacity: overlaps don't darken
+}
+function toggle(set, key) { set.has(key) ? set.delete(key) : set.add(key); drawMarks(); }
+
+function arrowSvg(a, b) {
+  const [x1, y1] = xy(a).map(v => v + .5), [x2, y2] = xy(b).map(v => v + .5);
+  const adx = Math.abs(x2 - x1), ady = Math.abs(y2 - y1);
+  const knight = (adx === 1 && ady === 2) || (adx === 2 && ady === 1);
+  const pts = !knight ? [[x1, y1], [x2, y2]]
+            : ady === 2 ? [[x1, y1], [x1, y2], [x2, y2]]          // L-shape: long leg first
+            : [[x1, y1], [x2, y1], [x2, y2]];
+  const [sx, sy] = pts[0], [nx, ny] = pts[1], a0 = Math.atan2(ny - sy, nx - sx);
+  pts[0] = [sx + Math.cos(a0) * .3, sy + Math.sin(a0) * .3];      // start a little off the centre
+  const [px, py] = pts[pts.length - 2], ang = Math.atan2(y2 - py, x2 - px);
+  const c = Math.cos(ang), s = Math.sin(ang), hl = .45, hw = .28;
+  const bx = x2 - c * hl, by = y2 - s * hl;
+  pts[pts.length - 1] = [bx, by];
+  return `<polyline points="${pts.join(" ")}" fill="none" stroke="#ffaa00" stroke-width=".22"/>` +
+         `<polygon points="${x2},${y2} ${bx - s * hw},${by + c * hw} ${bx + s * hw},${by - c * hw}" fill="#ffaa00"/>`;
+}
+
+// ---- game over ----
 const CROWN = '<svg viewBox="0 0 24 24"><path d="M3.5 7.5 L8 11.5 L12 4 L16 11.5 L20.5 7.5 L20.5 18 Q12 19.8 3.5 18 Z"/></svg>';
 
 function addBadges() {
@@ -249,12 +274,7 @@ function badge(sq, kind, color, anim) {
   pcLayer.appendChild(w);
 }
 
-function toast(text) {
-  const t = document.createElement("div");
-  t.className = "toast"; t.textContent = text; boardEl.appendChild(t);
-  t.addEventListener("animationend", () => t.remove());
-}
-
+// ---- moves ----
 function select(sq) {
   sel = sq;
   targets = new Map();
@@ -272,11 +292,17 @@ function tryMove(from, to, anim = false) {
 
 function play(from, to, promotion, anim = false) {
   const m = targets.get(to);
+  let victim = null;
+  if (anim && m.captured !== undefined) {
+    const vsq = chess.pieceAt(to) ? to : to[0] + from[1];         // en passant: pawn beside, not on, the target
+    victim = { sq: vsq, p: chess.pieceAt(vsq) };
+  }
   chess.move(promotion === undefined ? { from, to } : { from, to, promotion });
   last = { from, to };
   select(null);
   if (!anim) return;
-  slide(from, to);
+  const mover = slide(from, to);
+  if (victim && mover) ghost(victim, mover);
   if (m.kind === 3) {                                   // castling: slide the rook too
     const r = to[1];
     to[0] === "g" ? slide("h" + r, "f" + r) : slide("a" + r, "d" + r);
@@ -286,12 +312,27 @@ function play(from, to, promotion, anim = false) {
 // start the piece on its old square, then let the CSS transition carry it to the new one
 function slide(from, to) {
   const el = pcLayer.querySelector(`[data-sq="${to}"]`);
-  if (!el) return;
+  if (!el) return null;
   place(el, from);
   el.getBoundingClientRect();                           // force reflow so the start position sticks
   el.classList.add("anim");
   place(el, to);
   el.addEventListener("transitionend", () => el.classList.remove("anim"), { once: true });
+  return el;
+}
+
+// keep the captured piece on the board until the moving piece reaches it
+function ghost({ sq, p }, mover) {
+  const g = document.createElement("div");
+  g.className = "pc"; g.style.backgroundImage = imgFor(p.color, p.type); place(g, sq);
+  pcLayer.insertBefore(g, pcLayer.firstChild);          // underneath the mover
+  const tick = () => {
+    if (!g.isConnected) return;
+    const a = mover.getBoundingClientRect(), b = g.getBoundingClientRect();
+    if (!mover.classList.contains("anim") || (Math.abs(a.left - b.left) < a.width && Math.abs(a.top - b.top) < a.height)) g.remove();
+    else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 function showPromo(from, to, anim) {
@@ -318,8 +359,10 @@ function showPromo(from, to, anim) {
   promoEl.style.bottom = fromTop ? "auto" : "0";
 }
 
-// ---- pointer handling: click-to-move + drag ----
+// ---- pointer handling: click-to-move + drag + right-click marks ----
 boardEl.addEventListener("pointerdown", e => {
+  if (e.button === 2) { rightFrom = squareAt(e); boardEl.setPointerCapture(e.pointerId); return; }
+  if (marks.size || arrows.size) { marks.clear(); arrows.clear(); drawMarks(); }   // left click clears marks
   if (pendingPromo) { promoEl.style.display = "none"; pendingPromo = null; render(); return; }
   const sq = squareAt(e); if (!sq) return;
   if (sel && sel !== sq && tryMove(sel, sq, true)) return;   // click-move: animate
@@ -350,6 +393,11 @@ boardEl.addEventListener("pointermove", e => {
 });
 
 boardEl.addEventListener("pointerup", e => {
+  if (e.button === 2) {
+    const sq = squareAt(e), from = rightFrom; rightFrom = null;
+    if (from && sq) from === sq ? toggle(marks, sq) : toggle(arrows, `${from}-${sq}`);
+    return;
+  }
   if (!drag) return;
   hoverEl?.classList.remove("hover"); hoverEl = null;
   boardEl.classList.remove("grab");
@@ -358,6 +406,8 @@ boardEl.addEventListener("pointerup", e => {
   if (sq === d.from && d.reclick && !d.moved) { select(null); return; }  // second click deselects
   render();                                                              // snap back
 });
+
+boardEl.addEventListener("contextmenu", e => e.preventDefault());
 
 // ---- side panel ----
 function updatePanel() {
