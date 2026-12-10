@@ -59,20 +59,25 @@
   .badge.lose .tint { background:rgba(224,40,40,.5); }
   .badge.win .tint  { background:rgba(129,182,76,.55); }
   @keyframes tint { 0% { opacity:0; } 12%, 60% { opacity:1; } 100% { opacity:0; } }
-  .badge .bubble { position:absolute; left:50%; top:6%; translate:-50% 0; transform-origin:100% 0;
-                   background:#fff; font:700 1.7cqw system-ui, sans-serif; padding:.3cqw .9cqw;
-                   border-radius:99px; box-shadow:0 2px 4px rgba(0,0,0,.35); white-space:nowrap;
+  /* bubble: same height as the big icon, then collapses onto the corner badge's centre */
+  .badge { --bx:92%; --by:8%; }          /* final badge centre, in % of the square */
+  .badge.top { --by:17%; }
+  .badge.right { --bx:83%; }
+  .badge .bubble { position:absolute; left:50%; top:22%; height:5.5cqw; padding:0 2cqw;
+                   display:flex; align-items:center; transform:translate(-50%, -50%);
+                   background:#fff; font:700 2.6cqw system-ui, sans-serif; border-radius:99px;
+                   box-shadow:0 2px 5px rgba(0,0,0,.35); white-space:nowrap; z-index:2;
                    animation:bubble 1.6s ease forwards; }
   .badge.lose .bubble { color:#e02828; }
   .badge.win .bubble  { color:#5d9948; }
   @keyframes bubble {
-    0% { transform:scale(.5); opacity:0; }
-    12%, 60% { transform:scale(1); opacity:1; left:50%; top:6%; }
-    100% { transform:scale(.15); opacity:0; left:85%; top:0; } }
+    0% { transform:translate(-50%, -50%) scale(.5); opacity:0; }
+    12%, 60% { transform:translate(-50%, -50%) scale(1); opacity:1; left:50%; top:22%; }
+    100% { transform:translate(-50%, -50%) scale(.6); opacity:0; left:var(--bx); top:var(--by); } }
   .badge.anim.lose .b, .badge.anim.win .b { animation:shrink 1.6s ease both; }
   @keyframes shrink {
-    0% { top:40%; right:33%; transform:scale(0); }
-    12%, 60% { top:40%; right:33%; transform:scale(1.5); } }
+    0% { top:51%; right:33%; transform:scale(0); }
+    12%, 60% { top:51%; right:33%; transform:scale(1.3); } }
   /* draws: simple pop */
   .badge.draw.anim .b { animation:pop .35s .3s both cubic-bezier(.3,1.6,.6,1); }
   @keyframes pop { from { transform:scale(0); } }
