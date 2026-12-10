@@ -39,26 +39,42 @@
   .pc.anim { transition:transform .2s ease; }   /* click-move slide */
   .pc.drag { z-index:10; transition:none; }
   #board.grab { cursor:grabbing; }
-  .pc.hide { opacity:0; }
 
   /* game-over badges */
   .badge { position:absolute; top:0; left:0; width:12.5%; height:12.5%; pointer-events:none; z-index:15; }
-  .badge .b { position:absolute; width:42%; height:42%; top:-12%; right:-12%; border-radius:50%;
+  .badge .b { position:absolute; width:34%; height:34%; top:-9%; right:-9%; border-radius:50%;
               display:grid; place-items:center; box-shadow:0 2px 4px rgba(0,0,0,.45); }
+  .badge.top .b { top:0; }        /* never poke out past the board edge */
+  .badge.right .b { right:0; }
   .badge.lose .b { background:#e02828; }
   .badge.win .b  { background:#81b64c; }
-  .badge.draw .b { background:#8b8987; color:#fff; font:700 2.4cqw system-ui, sans-serif; }
+  .badge.draw .b { background:#8b8987; color:#fff; font:700 2cqw system-ui, sans-serif; }
   .badge .b i { width:85%; height:85%; background:center/contain no-repeat;
                 filter:brightness(0) invert(1); transform:rotate(-90deg); }
-  .badge.win .b svg { width:62%; fill:#fff; }
-  /* loser: full-size king tips over, then shrinks into the red badge */
-  .badge.lose.anim .b, .badge.lose.anim .b i { animation:1s ease forwards; }
-  .badge.lose.anim .b   { animation-name:fall; }
-  .badge.lose.anim .b i { animation-name:tip; }
-  @keyframes fall { 0%, 45% { top:29%; right:29%; transform:scale(2.4); background:transparent; box-shadow:none; } }
-  @keyframes tip  { 0% { transform:rotate(0); filter:none; } 45% { transform:rotate(-90deg); filter:none; } }
-  /* winner / draw: pop in */
-  .badge.win.anim .b, .badge.draw.anim .b { animation:pop .35s .8s both cubic-bezier(.3,1.6,.6,1); }
+  .badge.win .b svg { width:66%; overflow:visible; }
+  .badge.win .b svg path { fill:#fff; stroke:#fff; stroke-width:2; stroke-linejoin:round; }
+
+  /* end-of-game sequence: tinted square + bubble + big icon, then everything shrinks into the corner badge */
+  .badge .tint { position:absolute; inset:0; animation:tint 1.6s ease forwards; }
+  .badge.lose .tint { background:rgba(224,40,40,.5); }
+  .badge.win .tint  { background:rgba(129,182,76,.55); }
+  @keyframes tint { 0% { opacity:0; } 12%, 60% { opacity:1; } 100% { opacity:0; } }
+  .badge .bubble { position:absolute; left:50%; top:6%; translate:-50% 0; transform-origin:100% 0;
+                   background:#fff; font:700 1.7cqw system-ui, sans-serif; padding:.3cqw .9cqw;
+                   border-radius:99px; box-shadow:0 2px 4px rgba(0,0,0,.35); white-space:nowrap;
+                   animation:bubble 1.6s ease forwards; }
+  .badge.lose .bubble { color:#e02828; }
+  .badge.win .bubble  { color:#5d9948; }
+  @keyframes bubble {
+    0% { transform:scale(.5); opacity:0; }
+    12%, 60% { transform:scale(1); opacity:1; left:50%; top:6%; }
+    100% { transform:scale(.15); opacity:0; left:85%; top:0; } }
+  .badge.anim.lose .b, .badge.anim.win .b { animation:shrink 1.6s ease both; }
+  @keyframes shrink {
+    0% { top:40%; right:33%; transform:scale(0); }
+    12%, 60% { top:40%; right:33%; transform:scale(1.5); } }
+  /* draws: simple pop */
+  .badge.draw.anim .b { animation:pop .35s .3s both cubic-bezier(.3,1.6,.6,1); }
   @keyframes pop { from { transform:scale(0); } }
   .toast { position:absolute; left:50%; top:50%; z-index:30; pointer-events:none; white-space:nowrap;
            translate:-50% -50%; background:rgba(0,0,0,.75); color:#fff; font:700 4.5cqw system-ui, sans-serif;
@@ -163,7 +179,7 @@ function render() {
     place(p, cell.square); pcLayer.appendChild(p);
   }
   if (chess.isGameOver()) addBadges();
-  const checkSq = chess.inCheck() ? chess.findPiece({ color: chess.turn(), type: 5 })[0] : null;
+  const checkSq = chess.inCheck() && !chess.isCheckmate() ? chess.findPiece({ color: chess.turn(), type: 5 })[0] : null;
   for (const [sq, el] of Object.entries(sqEls)) {
     place(el, sq);
     el.className = "sq";
@@ -176,7 +192,7 @@ function render() {
   updatePanel();
 }
 
-const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 17h18v3H3zM2 6l5 4.5L12 3l5 7.5L22 6l-2 10H4z"/></svg>';
+const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 7.5 L7.8 12 L12 4.5 L16.2 12 L21 7.5 L19 18 Q12 19.6 5 18 Z"/></svg>';
 
 function addBadges() {
   const anim = !endAnimated; endAnimated = true;          // animate once, static on later renders
@@ -185,7 +201,6 @@ function addBadges() {
     const loser = chess.turn();
     badge(k(loser), "lose", loser, anim);
     badge(k(1 - loser), "win", 1 - loser, anim);
-    if (anim) toast("Checkmate");
   } else {
     badge(k(0), "draw", 0, anim); badge(k(1), "draw", 1, anim);
     if (anim) toast(chess.isStalemate() ? "Stalemate" : "Draw");
@@ -194,18 +209,22 @@ function addBadges() {
 
 function badge(sq, kind, color, anim) {
   const w = document.createElement("div"), b = document.createElement("div");
-  w.className = `badge ${kind}${anim ? " anim" : ""}`; b.className = "b"; place(w, sq);
+  const [x, y] = xy(sq);
+  w.className = `badge ${kind}${anim ? " anim" : ""}${y === 0 ? " top" : ""}${x === 7 ? " right" : ""}`;
+  b.className = "b"; place(w, sq);
   if (kind === "lose") {
     const i = document.createElement("i");
     i.style.backgroundImage = imgFor(color, 5); b.appendChild(i);
-    if (anim) {                                             // hide the real king while its copy tips over
-      const pc = pcLayer.querySelector(`[data-sq="${sq}"]`);
-      pc?.classList.add("hide");
-      setTimeout(() => pc?.classList.remove("hide"), 450);
-    }
   } else if (kind === "win") b.innerHTML = CROWN;
   else b.textContent = "½";
-  w.appendChild(b); pcLayer.appendChild(w);
+  if (anim && kind !== "draw") {
+    const tint = document.createElement("div"), bub = document.createElement("div");
+    tint.className = "tint"; bub.className = "bubble";
+    bub.textContent = kind === "lose" ? "Checkmate" : "Winner";
+    w.append(tint, b, bub);
+    bub.addEventListener("animationend", () => { tint.remove(); bub.remove(); });
+  } else w.appendChild(b);
+  pcLayer.appendChild(w);
 }
 
 function toast(text) {
