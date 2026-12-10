@@ -63,19 +63,18 @@
   .badge { --bx:92%; --c:#e02828; }               /* --bx = badge centre, in % of the square */
   .badge.win { --c:#81b64c; }
   .badge.right { --bx:83%; }
-  .badge .bubble { position:absolute; top:-9%; left:var(--bx); translate:-50% 0; height:34%;
+  .badge .bubble { position:absolute; top:-9%; left:var(--l0); height:34%;
                    display:flex; align-items:center; justify-content:center; overflow:hidden;
                    padding:0 1.1cqw; box-sizing:border-box; border-radius:99px; white-space:nowrap;
                    font:700 2.2cqw system-ui, sans-serif; z-index:2; opacity:0; box-shadow:0 2px 4px rgba(0,0,0,.45); }
   .badge.top .bubble { top:0; }
-  .badge.right .bubble { left:auto; right:0; translate:none; }   /* stay on the board */
   .badge.lose .bubble { color:#e02828; }
   .badge.win .bubble  { color:#5d9948; }
   .badge .bubble.go { animation:bubble 1.6s ease forwards; }
   @keyframes bubble {
-    0% { scale:.6; opacity:0; width:var(--w); background:#fff; }
-    12%, 55% { scale:1; opacity:1; width:var(--w); background:#fff; }
-    80%, 100% { opacity:1; width:34%; padding:0; background:var(--c); color:transparent; } }
+    0% { transform:scale(.6); opacity:0; left:var(--l0); width:var(--w); background:#fff; }
+    12%, 55% { transform:scale(1); opacity:1; left:var(--l0); width:var(--w); background:#fff; }
+    80%, 100% { opacity:1; left:var(--l1); width:var(--w1); padding:0; background:var(--c); color:transparent; } }
   /* icon: big and plain inside the tinted square, then drops into the circle */
   .badge .b { z-index:3; }
   .badge.anim.lose .b, .badge.anim.win .b { animation:shrink 1.6s ease both; }
@@ -232,8 +231,13 @@ function badge(sq, kind, color, anim) {
     tint.className = "tint"; bub.className = "bubble";
     bub.textContent = kind === "lose" ? "Checkmate" : "Winner";
     w.append(tint, b, bub);
-    requestAnimationFrame(() => {                     // measure the pill, then animate from that width
-      bub.style.setProperty("--w", bub.offsetWidth + "px");
+    requestAnimationFrame(() => {
+      // measure in px so the pill shrinks evenly from both sides onto the badge's centre
+      const sq = w.offsetWidth, pw = bub.offsetWidth, d = 0.34 * sq;
+      const cx = (x === 7 ? 0.83 : 0.92) * sq;                   // badge centre
+      const l0 = x === 7 ? sq - pw : cx - pw / 2;                // h-file: keep the pill on the board
+      for (const [k, v] of [["--w", pw], ["--w1", d], ["--l0", l0], ["--l1", cx - d / 2]])
+        bub.style.setProperty(k, v + "px");
       bub.classList.add("go");
     });
     bub.addEventListener("animationend", () => { tint.remove(); bub.remove(); });
