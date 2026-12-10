@@ -60,28 +60,30 @@
   .badge.win .tint  { background:rgba(129,182,76,.55); }
   @keyframes tint { 0% { opacity:0; } 12%, 60% { opacity:1; } 100% { opacity:0; } }
   /* bubble sits exactly where the badge will be, then collapses into it and turns red/green */
-  .badge { --bx:92%; --c:#e02828; }               /* --bx = badge centre, in % of the square */
-  .badge.win { --c:#81b64c; }
+  .badge { --bx:92%; --c:#e02828; --t:#e02828; --bt:-9%; --br:-9%; --it:45.5%; }
+  .badge.win { --c:#81b64c; --t:#5d9948; }
+  .badge.top { --bt:0%; --it:50%; }    /* big icon centred in the space below the bubble */
+  .badge.right { --br:0%; }
   .badge.right { --bx:83%; }
   .badge .bubble { position:absolute; top:-9%; left:var(--l0); height:34%;
                    display:flex; align-items:center; justify-content:center; overflow:hidden;
                    padding:0 1.1cqw; box-sizing:border-box; border-radius:99px; white-space:nowrap;
                    font:700 2.2cqw system-ui, sans-serif; z-index:2; opacity:0; box-shadow:0 2px 4px rgba(0,0,0,.45); }
   .badge.top .bubble { top:0; }
-  .badge.lose .bubble { color:#e02828; }
-  .badge.win .bubble  { color:#5d9948; }
+  .badge .bubble { color:transparent; }
   .badge .bubble.go { animation:bubble 1.6s ease forwards; }
   @keyframes bubble {
     0% { transform:scale(.6); opacity:0; left:var(--l0); width:var(--w); background:#fff; }
-    12%, 55% { transform:scale(1); opacity:1; left:var(--l0); width:var(--w); background:#fff; }
-    80%, 100% { opacity:1; left:var(--l1); width:var(--w1); padding:0; background:var(--c); color:transparent; } }
+    12%, 55% { transform:scale(1); opacity:1; left:var(--l0); width:var(--w); background:#fff; color:var(--t); }
+    55.5% { color:transparent; }   /* text just disappears, then a quick collapse */
+    72%, 100% { opacity:1; left:var(--l1); width:var(--w1); padding:0; background:var(--c); color:transparent; } }
   /* icon: big and plain inside the tinted square, then drops into the circle */
   .badge .b { z-index:3; }
   .badge.anim.lose .b, .badge.anim.win .b { animation:shrink 1.6s ease both; }
   @keyframes shrink {
-    0% { top:33%; right:33%; transform:scale(0); background:transparent; box-shadow:none; }
-    12%, 55% { top:33%; right:33%; transform:scale(1.9); background:transparent; box-shadow:none; }
-    99% { background:transparent; box-shadow:none; } }
+    0% { top:var(--it); right:33%; transform:scale(0); background:transparent; box-shadow:none; }
+    12%, 55% { top:var(--it); right:33%; transform:scale(1.9); background:transparent; box-shadow:none; }
+    72%, 99% { top:var(--bt); right:var(--br); transform:scale(1); background:transparent; box-shadow:none; } }
   /* draws: simple pop */
   .badge.draw.anim .b { animation:pop .35s .3s both cubic-bezier(.3,1.6,.6,1); }
   @keyframes pop { from { transform:scale(0); } }
