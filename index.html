@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess</title>
+<style>
+  :root { --bg:#312e2b; --panel:#262421; --text:#e8e6e3; --muted:#9e9b98; --green:#81b64c; --hint:rgba(0,0,0,.3); }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+         font:15px/1.4 "Segoe UI", system-ui, sans-serif; display:flex; flex-wrap:wrap;
+         gap:20px; justify-content:center; align-items:flex-start; padding:20px; }
+
+  /* 1. board background */
+  #board { position:relative; width:min(92vw, 88vh, 680px); aspect-ratio:1;
+           background:url("https://raw.githubusercontent.com/GiorgioMegrelli/chess.com-boards-and-pieces/master/boards/green.png") center/100% 100%;
+           container-type:inline-size; touch-action:none; user-select:none; border-radius:3px; }
+  .layer { position:absolute; inset:0; }
+
+  /* 2. squares: highlights + move indicators */
+  .sq { position:absolute; top:0; left:0; width:12.5%; height:12.5%; }
+  .sq.last, .sq.sel { background:rgba(255,255,51,.5); }
+  .sq.check { background:radial-gradient(circle, #ff0000 0%, rgba(231,0,0,.6) 40%, transparent 75%); }
+  .sq.hint::before { content:""; position:absolute; left:35%; top:35%; width:30%; height:30%;
+                     border-radius:50%; background:var(--hint); }
+  .sq.cap::before { content:""; position:absolute; inset:4%; border-radius:50%;
+                    border:1.25cqw solid var(--hint); }   /* 1.25cqw = 10% of a square */
+  .sq.hover { box-shadow:inset 0 0 0 .5cqw rgba(255,255,255,.65); }
+
+  /* 3. pieces */
+  #pieces { pointer-events:none; }
+  .pc { position:absolute; top:0; left:0; width:12.5%; height:12.5%; background:center/100% no-repeat; }
+  .pc.drag { z-index:10; transition:none; }
+  #board.grab { cursor:grabbing; }
+
+  /* promotion picker */
+  #promo { position:absolute; display:none; flex-direction:column; width:12.5%; z-index:20;
+           background:#fff; box-shadow:0 4px 18px rgba(0,0,0,.6); border-radius:3px; }
+  #promo div { aspect-ratio:1; background:center/100% no-repeat; cursor:pointer; }
+  #promo div:hover { background-color:#ddd; }
+
+  aside { width:min(92vw, 300px); background:var(--panel); border-radius:6px; padding:16px; }
+  #status { font-weight:700; font-size:17px; margin-bottom:12px; }
+  #moves { height:300px; overflow:auto; font-family:ui-monospace, Consolas, monospace;
+           background:#211f1c; border-radius:4px; padding:8px; }
+  #moves .row { display:grid; grid-template-columns:36px 1fr 1fr; }
+  #moves .n { color:var(--muted); }
+  .btns { display:flex; gap:8px; margin-top:12px; }
+  button { flex:1; padding:10px; border:0; border-radius:5px; font:inherit; font-weight:700;
+           background:#3c3a37; color:var(--text); cursor:pointer; }
+  button.primary { background:var(--green); box-shadow:0 4px 0 #45753c; }
+  button:hover { filter:brightness(1.1); }
+</style>
+</head>
+<body>
+<div id="board">
+  <div class="layer" id="squares"></div>
+  <div class="layer" id="pieces"></div>
+  <div id="promo"></div>
+</div>
+<aside>
+  <div id="status">White to move</div>
+  <div id="moves"></div>
+  <div class="btns">
+    <button id="undo">Undo</button>
+    <button id="flip">Flip</button>
+    <button id="new" class="primary">New game</button>
+  </div>
+</aside>
+
+<script type="module">
+import { Chess } from "./ultrachess.js";
+
+const IMG = "https://raw.githubusercontent.com/GiorgioMegrelli/chess.com-boards-and-pieces/master/pieces/neo/";
+const TYPES = "pnbrqk";                      // PieceType: Pawn=0 … King=5
+const FILES = "abcdefgh";
+const chess = Chess.createSync();
+
+const boardEl = document.getElementById("board");
+const sqLayer = document.getElementById("squares");
+const pcLayer = document.getElementById("pieces");
+const promoEl = document.getElementById("promo");
+
+let flipped = false, sel = null, targets = new Map(), last = null, drag = null, pendingPromo = null;
+
+// preload all 12 pieces
+for (const c of "wb") for (const t of TYPES) new Image().src = `${IMG}${c}${t}.png`;
+
+const imgFor = (color, type) => `url(${IMG}${color === 0 ? "w" : "b"}${TYPES[type]}.png)`;
+const xy = sq => { const f = FILES.indexOf(sq[0]), r = +sq[1] - 1; return flipped ? [7 - f, r] : [f, 7 - r]; };
+const place = (el, sq) => { const [x, y] = xy(sq); el.style.transform = `translate(${x * 100}%, ${y * 100}%)`; };
+
+// build the 64 square divs once
+const sqEls = {};
+for (const f of FILES) for (let r = 1; r <= 8; r++) {
+  const d = document.createElement("div");
+  d.className = "sq"; sqLayer.appendChild(d); sqEls[f + r] = d;
+}
+
+function squareAt(e) {
+  const b = boardEl.getBoundingClientRect();
+  let x = Math.floor((e.clientX - b.left) / b.width * 8), y = Math.floor((e.clientY - b.top) / b.height * 8);
+  if (x < 0 || x > 7 || y < 0 || y > 7) return null;
+  if (flipped) x = 7 - x; else y = 7 - y;
+  return FILES[x] + (y + 1);
+}
+
+function render() {
+  pcLayer.innerHTML = "";
+  for (const row of chess.board()) for (const cell of row) {
+    if (!cell) continue;
+    const p = document.createElement("div");
+    p.className = "pc"; p.dataset.sq = cell.square;
+    p.style.backgroundImage = imgFor(cell.color, cell.type);
+    place(p, cell.square); pcLayer.appendChild(p);
+  }
+  const checkSq = chess.inCheck() ? chess.findPiece({ color: chess.turn(), type: 5 })[0] : null;
+  for (const [sq, el] of Object.entries(sqEls)) {
+    place(el, sq);
+    el.className = "sq";
+    if (last && (sq === last.from || sq === last.to)) el.classList.add("last");
+    if (sq === sel) el.classList.add("sel");
+    if (sq === checkSq) el.classList.add("check");
+    const t = targets.get(sq);
+    if (t) el.classList.add(t.captured !== undefined ? "cap" : "hint");
+  }
+  updatePanel();
+}
+
+function select(sq) {
+  sel = sq;
+  targets = new Map();
+  if (sq) for (const m of chess.moves({ verbose: true, square: sq })) targets.set(m.to, m);
+  render();
+}
+
+function tryMove(from, to) {
+  const m = targets.get(to);
+  if (!m) return false;
+  if (m.promotion !== undefined) { showPromo(from, to); return true; }
+  play(from, to);
+  return true;
+}
+
+function play(from, to, promotion) {
+  chess.move(promotion === undefined ? { from, to } : { from, to, promotion });
+  last = { from, to };
+  select(null);
+}
+
+function showPromo(from, to) {
+  pendingPromo = { from, to };
+  const color = chess.turn();
+  const [x, y] = xy(to);
+  promoEl.innerHTML = "";
+  for (const t of [4, 1, 3, 2]) {            // queen, knight, rook, bishop (chess.com order)
+    const d = document.createElement("div");
+    d.style.backgroundImage = imgFor(color, t);
+    d.onpointerdown = e => { e.stopPropagation(); promoEl.style.display = "none"; pendingPromo = null; play(from, to, t); };
+    promoEl.appendChild(d);
+  }
+  const fromTop = y === 0;
+  promoEl.style.display = "flex";
+  promoEl.style.flexDirection = fromTop ? "column" : "column-reverse";
+  promoEl.style.left = x * 12.5 + "%";
+  promoEl.style.top = fromTop ? "0" : "auto";
+  promoEl.style.bottom = fromTop ? "auto" : "0";
+}
+
+// ---- pointer handling: click-to-move + drag ----
+boardEl.addEventListener("pointerdown", e => {
+  if (pendingPromo) { promoEl.style.display = "none"; pendingPromo = null; render(); return; }
+  const sq = squareAt(e); if (!sq) return;
+  if (sel && sel !== sq && tryMove(sel, sq)) return;
+  const p = chess.pieceAt(sq);
+  if (p && p.color === chess.turn() && !chess.isGameOver()) {
+    const reclick = sel === sq;
+    if (!reclick) select(sq);
+    const el = pcLayer.querySelector(`[data-sq="${sq}"]`);
+    drag = { from: sq, el, reclick, moved: false };
+    el.classList.add("drag"); boardEl.classList.add("grab");
+    boardEl.setPointerCapture(e.pointerId);
+    follow(e);
+  } else select(null);
+});
+
+function follow(e) {
+  const b = boardEl.getBoundingClientRect(), s = b.width / 8;
+  drag.el.style.transform = `translate(${e.clientX - b.left - s / 2}px, ${e.clientY - b.top - s / 2}px)`;
+}
+
+let hoverEl = null;
+boardEl.addEventListener("pointermove", e => {
+  if (!drag) return;
+  drag.moved = true; follow(e);
+  const sq = squareAt(e);
+  hoverEl?.classList.remove("hover");
+  hoverEl = sq ? sqEls[sq] : null; hoverEl?.classList.add("hover");
+});
+
+boardEl.addEventListener("pointerup", e => {
+  if (!drag) return;
+  hoverEl?.classList.remove("hover"); hoverEl = null;
+  boardEl.classList.remove("grab");
+  const sq = squareAt(e), d = drag; drag = null;
+  if (sq && sq !== d.from && tryMove(d.from, sq)) return;
+  if (sq === d.from && d.reclick && !d.moved) { select(null); return; }  // second click deselects
+  render();                                                              // snap back
+});
+
+// ---- side panel ----
+function updatePanel() {
+  const side = chess.turn() === 0 ? "White" : "Black", other = side === "White" ? "Black" : "White";
+  let s = `${side} to move`;
+  if (chess.isCheckmate()) s = `Checkmate — ${other} wins`;
+  else if (chess.isStalemate()) s = "Draw by stalemate";
+  else if (chess.isInsufficientMaterial()) s = "Draw — insufficient material";
+  else if (chess.isThreefoldRepetition()) s = "Draw by repetition";
+  else if (chess.isFiftyMoveRule()) s = "Draw — 50-move rule";
+  else if (chess.inCheck()) s += " (check)";
+  document.getElementById("status").textContent = s;
+
+  const h = chess.history({ verbose: true }), box = document.getElementById("moves");
+  let html = "";
+  for (let i = 0; i < h.length; i += 2)
+    html += `<div class="row"><span class="n">${i / 2 + 1}.</span><span>${h[i].san}</span><span>${h[i + 1]?.san ?? ""}</span></div>`;
+  box.innerHTML = html; box.scrollTop = box.scrollHeight;
+}
+
+document.getElementById("undo").onclick = () => {
+  chess.undo();
+  const h = chess.history({ verbose: true }), m = h[h.length - 1];
+  last = m ? { from: m.from, to: m.to } : null;
+  select(null);
+};
+document.getElementById("flip").onclick = () => { flipped = !flipped; render(); };
+document.getElementById("new").onclick = () => { chess.reset(); last = null; select(null); };
+
+render();
+</script>
+</body>
+</html>
