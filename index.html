@@ -27,9 +27,9 @@
                     border:1.25cqw solid var(--hint); }   /* fills the square; 1.25cqw = 10% of a square */
   .sq.hover { box-shadow:inset 0 0 0 .5cqw rgba(255,255,255,.65); }
 
-  /* coordinates (chess.com style: bold Arial, opposite square colour) */
+  /* coordinates: chess.com's system-font stack at weight 600, opposite square colour */
   #coords { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-  #coords text { font-family:Arial, Helvetica, sans-serif; font-weight:600; font-size:2.8px; }
+  #coords text { font-family:-apple-system, system-ui, "Segoe UI", Helvetica, Arial, "Liberation Sans", sans-serif; font-weight:600; font-size:2.8px; }
 
   /* 3. pieces */
   #pieces { pointer-events:none; }
@@ -118,9 +118,9 @@ function drawCoords() {
   let svg = "";
   for (let i = 0; i < 8; i++) {
     const leftFile = flipped ? 7 : 0, rank = flipped ? i : 7 - i;   // row i from the top
-    svg += `<text x="0.75" y="${i * 12.5 + 3.5}" fill="${fill(isDark(leftFile, rank))}">${rank + 1}</text>`;
+    svg += `<text x="0.75" y="${i === 0 ? 3.5 : 3.25 + i * 12.5}" fill="${fill(isDark(leftFile, rank))}">${rank + 1}</text>`;
     const file = flipped ? 7 - i : i, bottomRank = flipped ? 7 : 0;  // column i from the left
-    svg += `<text x="${i * 12.5 + 11.75}" y="99" text-anchor="end" fill="${fill(isDark(file, bottomRank))}">${FILES[file]}</text>`;
+    svg += `<text x="${10 + i * 12.5}" y="99" fill="${fill(isDark(file, bottomRank))}">${FILES[file]}</text>`;
   }
   document.getElementById("coords").innerHTML = svg;
 }
