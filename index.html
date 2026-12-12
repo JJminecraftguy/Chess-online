@@ -24,8 +24,8 @@
   .sq { position:absolute; top:0; left:0; width:12.5%; height:12.5%; }
   .sq.last, .sq.sel { background:rgba(255,255,51,.5); }
   /* illegal move while in check: the king's square flashes red 3 times */
-  .sq .ov { position:absolute; inset:0; background:#e63946; opacity:0; animation:ck-flash .45s step-end 3; }
-  @keyframes ck-flash { 0% { opacity:.55; } 50% { opacity:0; } }   /* hard on/off blink, no fade */
+  .sq .ov { position:absolute; inset:0; background:#ff0000; opacity:0; animation:ck-flash .5s step-end 3; }
+  @keyframes ck-flash { 0% { opacity:.5; } 50% { opacity:0; } }   /* 250ms on, 250ms off, x3 = 1.5s, like chess.com */
   .sq.hint::before { content:""; position:absolute; left:33.5%; top:33.5%; width:33%; height:33%;
                      border-radius:50%; background:var(--hint); }
   .sq.cap::before { content:""; position:absolute; inset:0; border-radius:50%;
@@ -223,25 +223,30 @@ function drawMarks() {
   for (const [sq, el] of Object.entries(sqEls)) el.classList.toggle("mark", marks.has(sq));
   let svg = "";
   for (const k of arrows) svg += arrowSvg(...k.split("-"));
-  document.getElementById("arrows").innerHTML = `<g opacity=".8">${svg}</g>`;  // group opacity: overlaps don't darken
+  document.getElementById("arrows").innerHTML = svg;
 }
 function toggle(set, key) { set.has(key) ? set.delete(key) : set.add(key); drawMarks(); }
 
+// arrow geometry from chess.com's own code: on a 100-unit board a square is 12.5 units;
+// shaft width 2.75, head 4.5 long x 6.5 wide, tail starts 4.5 from the centre, tip lands on the target centre
 function arrowSvg(a, b) {
   const [x1, y1] = xy(a).map(v => v + .5), [x2, y2] = xy(b).map(v => v + .5);
-  const adx = Math.abs(x2 - x1), ady = Math.abs(y2 - y1);
-  const knight = (adx === 1 && ady === 2) || (adx === 2 && ady === 1);
-  const pts = !knight ? [[x1, y1], [x2, y2]]
-            : ady === 2 ? [[x1, y1], [x1, y2], [x2, y2]]          // L-shape: long leg first
-            : [[x1, y1], [x2, y1], [x2, y2]];
-  const [sx, sy] = pts[0], [nx, ny] = pts[1], a0 = Math.atan2(ny - sy, nx - sx);
-  pts[0] = [sx + Math.cos(a0) * .3, sy + Math.sin(a0) * .3];      // start a little off the centre
-  const [px, py] = pts[pts.length - 2], ang = Math.atan2(y2 - py, x2 - px);
-  const c = Math.cos(ang), s = Math.sin(ang), hl = .45, hw = .28;
-  const bx = x2 - c * hl, by = y2 - s * hl;
-  pts[pts.length - 1] = [bx, by];
-  return `<polyline points="${pts.join(" ")}" fill="none" stroke="#ffaa00" stroke-width=".22"/>` +
-         `<polygon points="${x2},${y2} ${bx - s * hw},${by + c * hw} ${bx + s * hw},${by - c * hw}" fill="#ffaa00"/>`;
+  const dx = x2 - x1, dy = y2 - y1, adx = Math.abs(dx), ady = Math.abs(dy);
+  const K = 1 / 12.5, n = 2.75 / 2 * K, hh = 4.5 * K, hw = 6.5 / 2 * K, tp = 4.5 * K;
+  let L, S, pts;                                    // L: direction of the long leg, S: direction of the knight's turn
+  if ((adx === 1 && ady === 2) || (adx === 2 && ady === 1)) {
+    const long = ady === 2;
+    L = long ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+    S = long ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+    const d = 2, f = d + n, m = 1, h = m - hh;      // two squares along, one square across
+    pts = [[-n, tp], [-n, f], [h, f], [h, d + hw], [m, d], [h, d - hw], [h, d - n], [n, d - n], [n, tp]];
+  } else {
+    const t = Math.hypot(dx, dy), u = t - hh;
+    L = [dx / t, dy / t]; S = [-L[1], L[0]];
+    pts = [[-n, tp], [-n, u], [-hw, u], [0, t], [hw, u], [n, u], [n, tp]];
+  }
+  const pt = ([x, y]) => `${x1 + x * S[0] + y * L[0]},${y1 + x * S[1] + y * L[1]}`;
+  return `<polygon points="${pts.map(pt).join(" ")}" fill="rgba(255,170,0,.8)" opacity=".8"/>`;   // each arrow: .8 colour x .8 opacity
 }
 
 // ---- game over ----
