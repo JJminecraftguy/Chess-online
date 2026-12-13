@@ -179,7 +179,7 @@
   <div id="engineBox">
     <label for="engineSel">Engine</label>
     <select id="engineSel">
-      <option value="lite">Lite — single-threaded (~1.9 MB)</option>
+      <option value="lite">Lite — threaded (~1.9 MB)</option>
       <option value="full">Full — threaded (~139 MB)</option>
     </select>
     <div id="engineStatus">Loading lite engine…</div>
@@ -203,7 +203,7 @@ const GH_LITE = "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.
 
 const ENGINES = {
   lite: {
-    label: "lite (single-threaded)",
+    label: "lite (threaded)",
     needsCOI: false,
     files: [
       { name: "stockfish-19-lite.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite.js`   : "./stockfish/stockfish-19-lite.js" },
