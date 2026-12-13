@@ -988,7 +988,7 @@ boardEl.addEventListener("pointerup", e => {
   if (sq && sq !== d.from && tryMove(d.from, sq, false)) return;
   if (sq === d.from && d.reclick && !d.moved) { select(null); return; }
   if (sq && sq !== d.from) playSound("illegal");
-  render();
+  renderSquares();
   if (sq && sq !== d.from && chess.inCheck()) flashCheck();
 });
 
