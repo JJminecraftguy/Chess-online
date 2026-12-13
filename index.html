@@ -1009,7 +1009,10 @@ document.getElementById("undo").onclick = () => {
   requestEval();
 };
 document.getElementById("flip").onclick = () => { flipped = !flipped; render(); applyBar(); };
-document.getElementById("new").onclick = () => { chess.reset(); last = null; endAnimated = false; select(null); requestEval(); };
+document.getElementById("new").onclick = () => {
+  playSound("gameStart");
+  chess.reset(); last = null; endAnimated = false; select(null); requestEval();
+};
 
 engineSel.addEventListener("change", e => {
   setCookie("pref_engine", e.target.value);
