@@ -1016,13 +1016,17 @@ document.getElementById("undo").onclick = () => {
   chess.undo(); endAnimated = false;
   const h = chess.history({ verbose: true }), m = h[h.length - 1];
   last = m ? { from: m.from, to: m.to } : null;
+  renderPieces();
   select(null);
   requestEval();
 };
 document.getElementById("flip").onclick = () => { flipped = !flipped; render(); applyBar(); };
 document.getElementById("new").onclick = () => {
   playSound("gameStart");
-  chess.reset(); last = null; endAnimated = false; select(null); requestEval();
+  chess.reset(); last = null; endAnimated = false;
+  renderPieces();
+  select(null);
+  requestEval();
 };
 
 engineSel.addEventListener("change", e => {
