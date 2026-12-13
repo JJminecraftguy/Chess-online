@@ -274,7 +274,10 @@ async function fetchBlobWithProgress(url, onProgress) {
     received += value.length;
     onProgress(received, total);
   }
-  return new Blob(chunks);
+  const type = url.endsWith(".js") ? "text/javascript"
+             : url.endsWith(".wasm") ? "application/wasm"
+             : "";
+  return new Blob(chunks, type ? { type } : undefined);
 }
 
 function setEngineStatus({ kind, text, pct }) {
