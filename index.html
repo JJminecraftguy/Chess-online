@@ -14,11 +14,29 @@
          font:15px/1.4 var(--font); display:flex; flex-wrap:wrap;
          gap:20px; justify-content:center; align-items:flex-start; padding:20px; }
 
+  /* board + evaluation bar wrapper */
+  #boardArea { display:flex; gap:8px; width:min(92vw, 90vh, 714px); max-width:100%; }
+
   /* 1. board background */
-  #board { position:relative; width:min(92vw, 88vh, 680px); aspect-ratio:1;
+  #board { position:relative; flex:1 1 0; min-width:0; aspect-ratio:1;
            background:url("https://raw.githubusercontent.com/GiorgioMegrelli/chess.com-boards-and-pieces/master/boards/green.png") center/100% 100%;
            container-type:inline-size; touch-action:none; user-select:none; border-radius:3px; -webkit-user-select:none; }
   .layer { position:absolute; inset:0; }
+
+  /* ---- evaluation bar ---- */
+  #evalWrap { position:relative; flex:0 0 26px; }
+  #evalBar { position:absolute; inset:0; border-radius:3px; overflow:hidden;
+             background:#403d39; box-shadow:inset 0 0 0 1px rgba(0,0,0,.4); }
+  #evalWhite { position:absolute; left:0; right:0; bottom:0; height:50%;
+               background:linear-gradient(#f7f7f7,#e9e7e2);
+               transition:height .45s cubic-bezier(.2,.7,.3,1); }
+  #evalScore { position:absolute; left:50%; top:50%; translate:-50% -50%;
+               font:700 10px/1 var(--font); letter-spacing:.2px;
+               padding:2px 4px; border-radius:3px; white-space:nowrap;
+               background:rgba(30,28,26,.92); color:#e8e6e3;
+               border:1px solid rgba(255,255,255,.15);
+               pointer-events:none; z-index:2;
+               transition:top .45s cubic-bezier(.2,.7,.3,1); }
 
   /* 2. squares: highlights + move indicators */
   .sq { position:absolute; top:0; left:0; width:12.5%; height:12.5%; }
@@ -121,15 +139,34 @@
            background:#3c3a37; color:var(--text); cursor:pointer; }
   button.primary { background:var(--green); box-shadow:0 4px 0 #45753c; }
   button:hover { filter:brightness(1.1); }
+
+  /* engine loader box */
+  #engineBox { margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);
+               display:flex; flex-direction:column; gap:6px; }
+  #engineBox label { font-weight:700; color:var(--muted); text-transform:uppercase;
+                     letter-spacing:.5px; font-size:11px; }
+  #engineSel { width:100%; padding:8px; border-radius:5px; border:0;
+               background:#3c3a37; color:var(--text); font:inherit; }
+  #engineStatus { color:var(--muted); font-size:12px; line-height:1.35; min-height:2.6em; }
+  #engineStatus.ok { color:#9bd46b; font-weight:600; }
+  #engineStatus.error { color:#f08a7a; }
+  #engineBar { height:4px; background:#1c1b19; border-radius:99px; overflow:hidden; }
+  #engineBarFill { height:100%; width:0; background:var(--green); transition:width .2s; }
 </style>
 </head>
 <body>
-<div id="board">
-  <div class="layer" id="squares"></div>
-  <svg id="coords" viewBox="0 0 100 100" aria-hidden="true"></svg>
-  <div class="layer" id="pieces"></div>
-  <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
-  <div id="promo"></div>
+<div id="boardArea">
+  <div id="evalWrap">
+    <div id="evalBar"><div id="evalWhite"></div></div>
+    <span id="evalScore">…</span>
+  </div>
+  <div id="board">
+    <div class="layer" id="squares"></div>
+    <svg id="coords" viewBox="0 0 100 100" aria-hidden="true"></svg>
+    <div class="layer" id="pieces"></div>
+    <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+    <div id="promo"></div>
+  </div>
 </div>
 <aside>
   <div id="status">White to move</div>
@@ -139,11 +176,306 @@
     <button id="flip">Flip</button>
     <button id="new" class="primary">New game</button>
   </div>
+  <div id="engineBox">
+    <label for="engineSel">Engine</label>
+    <select id="engineSel">
+      <option value="lite">Lite — single-threaded (~1.9 MB)</option>
+      <option value="full">Full — threaded (~139 MB)</option>
+    </select>
+    <div id="engineStatus">Loading lite engine…</div>
+    <div id="engineBar"><div id="engineBarFill"></div></div>
+  </div>
 </aside>
 
 <script type="module">
 import { Chess } from "./ultrachess.js";
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Engine sources (see the file comments at the very top of this script block
+// for the download URLs).  Set USE_REMOTE_ENGINE_URLS = true to try loading
+// straight from GitHub — the release assets often do not send CORS headers,
+// so local files are the reliable path.
+// ─────────────────────────────────────────────────────────────────────────────
+const USE_REMOTE_ENGINE_URLS = false;
+
+const GH_FULL = "https://github.com/JJminecraftguy/Stockfish/releases/download/wasm-74c57ac591e67b367abe1534288fc53c332c9b4e";
+const GH_LITE = "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2";
+
+const ENGINES = {
+  lite: {
+    label: "lite (single-threaded)",
+    needsCOI: false,
+    files: [
+      { name: "stockfish-19-lite-single.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite-single.js`   : "./stockfish/stockfish-19-lite-single.js" },
+      { name: "stockfish-19-lite-single.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite-single.wasm` : "./stockfish/stockfish-19-lite-single.wasm" },
+    ],
+  },
+  full: {
+    label: "full (threaded, ~139 MB)",
+    needsCOI: true,
+    files: [
+      { name: "stockfish.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_FULL}/stockfish.js`   : "./stockfish-full/stockfish.js" },
+      { name: "stockfish.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_FULL}/stockfish.wasm` : "./stockfish-full/stockfish.wasm" },
+      { name: "stockfish.data", url: USE_REMOTE_ENGINE_URLS ? `${GH_FULL}/stockfish.data` : "./stockfish-full/stockfish.data" },
+    ],
+  },
+};
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+const fmtMB = b => (b / (1024 * 1024)).toFixed(b < 10 * 1024 * 1024 ? 2 : 1) + " MB";
+
+async function fetchBlobWithProgress(url, onProgress) {
+  const res = await fetch(url, { cache: "force-cache" });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  const total = Number(res.headers.get("Content-Length")) || 0;
+  if (!res.body || !res.body.getReader) {
+    const b = await res.blob();
+    onProgress(b.size, b.size || total);
+    return b;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    onProgress(received, total);
+  }
+  return new Blob(chunks);
+}
+
+function setEngineStatus({ kind, text, pct }) {
+  const el = document.getElementById("engineStatus");
+  el.textContent = text;
+  el.classList.toggle("ok", kind === "ok");
+  el.classList.toggle("error", kind === "error");
+  const fill = document.getElementById("engineBarFill");
+  if (typeof pct === "number") fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  if (kind === "ok")   fill.style.width = "100%";
+  if (kind === "error") fill.style.width = "0%";
+}
+
+// ── worker wrapper ───────────────────────────────────────────────────────────
+class StockfishEngine {
+  constructor({ label, files, needsCOI, onStatus, onLine }) {
+    Object.assign(this, { label, files, needsCOI, onStatus, onLine });
+    this.worker = null;
+    this.blobUrls = [];
+  }
+
+  async start() {
+    if (this.needsCOI && typeof crossOriginIsolated !== "undefined" && !crossOriginIsolated) {
+      this.onStatus({
+        kind: "error",
+        text: "Full engine needs cross-origin isolation (COOP/COEP headers). " +
+              "Either add those headers to the server or stay on lite.",
+      });
+      return false;
+    }
+
+    try {
+      let bytes = 0;
+      const blobs = [];
+      for (const f of this.files) {
+        this.onStatus({ kind: "info", text: `Downloading ${f.name}…`, pct: 0 });
+        const blob = await fetchBlobWithProgress(f.url, (got, tot) => {
+          const pct = tot ? (got / tot) * 100 : 0;
+          const size = tot ? `${fmtMB(got)} / ${fmtMB(tot)}` : fmtMB(got);
+          this.onStatus({ kind: "info", text: `Downloading ${f.name} — ${size}`, pct });
+        });
+        blobs.push({ name: f.name, blob });
+        bytes += blob.size;
+      }
+      this.onStatus({
+        kind: "info",
+        text: `Downloaded all ${blobs.length} engine files (${fmtMB(bytes)}). Starting engine…`,
+        pct: 100,
+      });
+
+      const locate = {};
+      for (const b of blobs) {
+        const u = URL.createObjectURL(b.blob);
+        this.blobUrls.push(u);
+        locate[b.name] = u;
+      }
+      const jsEntry = blobs.find(b => b.name.endsWith(".js"));
+      if (!jsEntry) throw new Error("No .js file in engine bundle");
+
+      // Bootstrap worker: configures Module.locateFile then imports the glue.
+      const boot = `
+        self.Module = {
+          locateFile: function (name) {
+            var m = ${JSON.stringify(locate)};
+            return Object.prototype.hasOwnProperty.call(m, name) ? m[name] : name;
+          }
+        };
+        importScripts(${JSON.stringify(locate[jsEntry.name])});
+      `;
+      const bootUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));
+      this.blobUrls.push(bootUrl);
+
+      this.worker = new Worker(bootUrl);
+      this.worker.onmessage = ev => {
+        const d = ev.data;
+        const text = typeof d === "string" ? d : (d && typeof d.data === "string" ? d.data : "");
+        if (!text) return;
+        for (const raw of text.split("\n")) {
+          const t = raw.trim();
+          if (t) this.onLine(t);
+        }
+      };
+      this.worker.onerror = e => this.onStatus({
+        kind: "error",
+        text: "Engine worker error: " + (e.message || "unknown"),
+      });
+
+      this.onStatus({ kind: "info", text: "Handshake (uci → isready)…" });
+      this.worker.postMessage("uci");
+      return true;
+    } catch (err) {
+      this.onStatus({
+        kind: "error",
+        text: `Engine failed to load: ${err.message}. Make sure the files are next to this page ` +
+              `(or set USE_REMOTE_ENGINE_URLS = true).`,
+      });
+      return false;
+    }
+  }
+
+  post(msg) { if (this.worker) this.worker.postMessage(msg); }
+
+  stop() {
+    if (this.worker) { this.worker.terminate(); this.worker = null; }
+    for (const u of this.blobUrls) URL.revokeObjectURL(u);
+    this.blobUrls = [];
+  }
+}
+
+// ─── stockfish evaluation state ──────────────────────────────────────────────
+const evalWhiteEl = document.getElementById("evalWhite");
+const evalScoreEl = document.getElementById("evalScore");
+const engineSel   = document.getElementById("engineSel");
+
+let engine = null;
+let engineReady = false;
+let engineSearching = false;
+let engineSearchTurn = 0;
+let engineLabel = "";
+let pendingEval = null;
+let loadToken = 0;
+
+const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-2000, Math.min(2000, cp)))) - 1);
+const fmtCp  = cp => (cp >= 0 ? "+" : "-") + (Math.abs(cp) / 100).toFixed(2);
+
+function setBar(pct, text) {
+  pct = Math.max(0, Math.min(100, pct));
+  evalWhiteEl.style.height = pct + "%";
+  evalScoreEl.textContent = text;
+  evalScoreEl.style.top = Math.max(7, Math.min(93, 100 - pct)) + "%";
+}
+
+function terminalBar() {
+  if (chess.isCheckmate()) {
+    const whiteWins = chess.turn() === 1;
+    setBar(whiteWins ? 100 : 0, whiteWins ? "1-0" : "0-1");
+    return true;
+  }
+  if (chess.isGameOver()) { setBar(50, "½-½"); return true; }
+  return false;
+}
+
+function startSearch(p) {
+  engineSearching = true;
+  engineSearchTurn = p.turn;
+  engine.post("position fen " + p.fen);
+  engine.post("go movetime 600");
+}
+
+function flushPending() {
+  if (!pendingEval || !engineReady || !engine) return;
+  const p = pendingEval; pendingEval = null;
+  startSearch(p);
+}
+
+function requestEval() {
+  if (!engine) return;
+  if (terminalBar()) {
+    if (engineSearching) { pendingEval = null; engine.post("stop"); }
+    return;
+  }
+  const p = { fen: chess.fen(), turn: chess.turn() };
+  if (!engineReady) { pendingEval = p; return; }
+  if (engineSearching) { pendingEval = p; engine.post("stop"); return; }
+  startSearch(p);
+}
+
+function handleLine(line) {
+  if (!engine) return;
+
+  if (line === "uciok") { engine.post("isready"); return; }
+
+  if (line === "readyok") {
+    engineReady = true;
+    setEngineStatus({ kind: "ok", text: `Engine ready: ${engineLabel} — files downloaded.` });
+    if (pendingEval) flushPending(); else requestEval();
+    return;
+  }
+
+  if (line.startsWith("bestmove")) {
+    engineSearching = false;
+    flushPending();
+    return;
+  }
+
+  if (!engineSearching || chess.isGameOver()) return;
+  if (!line.startsWith("info") || !line.includes(" score ")) return;
+
+  const m = /\bscore (cp|mate) (-?\d+)/.exec(line);
+  if (!m) return;
+
+  let v = +m[2];
+  if (engineSearchTurn === 1) v = -v;               // engine reports side-to-move POV → normalise to White
+
+  if (m[1] === "cp")   setBar(winPct(v), fmtCp(v));
+  else if (v !== 0)    setBar(v > 0 ? 100 : 0, (v > 0 ? "M" : "-M") + Math.abs(v));
+}
+
+async function loadEngine(kind) {
+  const myToken = ++loadToken;
+
+  if (engine) { engine.stop(); engine = null; }
+  engineReady = false;
+  engineSearching = false;
+  engineSearchTurn = 0;
+  pendingEval = null;
+  setBar(50, "…");
+
+  const cfg = ENGINES[kind];
+  engineLabel = cfg.label;
+
+  const e = new StockfishEngine({
+    label: cfg.label,
+    files: cfg.files,
+    needsCOI: cfg.needsCOI,
+    onStatus: setEngineStatus,
+    onLine: handleLine,
+  });
+  engine = e;
+
+  const ok = await e.start();
+  if (myToken !== loadToken) return;                 // user switched again while loading
+  if (!ok && kind !== "lite") {
+    setEngineStatus({ kind: "error", text: "Full engine unavailable — falling back to lite." });
+    engineSel.value = "lite";
+    return loadEngine("lite");
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Chess game
+// ─────────────────────────────────────────────────────────────────────────────
 const IMG = "https://raw.githubusercontent.com/GiorgioMegrelli/chess.com-boards-and-pieces/master/pieces/neo/";
 const TYPES = "pnbrqk";                      // PieceType: Pawn=0 … King=5
 const FILES = "abcdefgh";
@@ -305,6 +637,7 @@ function play(from, to, promotion, anim = false) {
   chess.move(promotion === undefined ? { from, to } : { from, to, promotion });
   last = { from, to };
   select(null);
+  requestEval();
   if (!anim) return;
   const mover = slide(from, to);
   if (victim && mover) ghost(victim, mover);
@@ -464,11 +797,15 @@ document.getElementById("undo").onclick = () => {
   const h = chess.history({ verbose: true }), m = h[h.length - 1];
   last = m ? { from: m.from, to: m.to } : null;
   select(null);
+  requestEval();
 };
 document.getElementById("flip").onclick = () => { flipped = !flipped; render(); };
-document.getElementById("new").onclick = () => { chess.reset(); last = null; endAnimated = false; select(null); };
+document.getElementById("new").onclick = () => { chess.reset(); last = null; endAnimated = false; select(null); requestEval(); };
+
+engineSel.addEventListener("change", e => loadEngine(e.target.value));
 
 render();
+loadEngine(engineSel.value);        // defaults to "lite"
 </script>
 </body>
 </html>
