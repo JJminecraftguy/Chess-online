@@ -21,19 +21,24 @@
            container-type:inline-size; touch-action:none; user-select:none; border-radius:3px; -webkit-user-select:none; }
   .layer { position:absolute; inset:0; }
 
-  #evalWrap { position:relative; flex:0 0 26px; }
-  #evalBar { position:absolute; inset:0; border-radius:3px; overflow:hidden;
-             background:#403d39; box-shadow:inset 0 0 0 1px rgba(0,0,0,.4); }
-  #evalWhite { position:absolute; left:0; right:0; bottom:0; height:50%;
-               background:linear-gradient(#f7f7f7,#e9e7e2);
-               transition:height .45s cubic-bezier(.2,.7,.3,1); }
-  #evalScore { position:absolute; left:50%; top:50%; translate:-50% -50%;
-               font:700 10px/1 var(--font); letter-spacing:.2px;
-               padding:2px 4px; border-radius:3px; white-space:nowrap;
-               background:rgba(30,28,26,.92); color:#e8e6e3;
-               border:1px solid rgba(255,255,255,.15);
-               pointer-events:none; z-index:2;
-               transition:top .45s cubic-bezier(.2,.7,.3,1); }
+  #boardArea { gap:10px; }                                   /* chess.com: 1rem gap */
+  #evalWrap { position:relative; flex:0 0 20px; }            /* 2rem on small screens */
+  @media (min-width:60em) { #evalWrap { flex-basis:30px; } } /* 3rem on desktop */
+  .evaluation-bar-bar { position:absolute; inset:0; border-radius:3px; overflow:hidden; background:#403d39; }
+  .evaluation-bar-fill { position:absolute; inset:0; overflow:hidden; }
+  .evaluation-bar-color { position:absolute; inset:0; }
+  .evaluation-bar-black { background:#403d39; }
+  .evaluation-bar-white { background:#fff; transform:translate3d(0,50%,0);
+                          transition:transform .45s cubic-bezier(.2,.7,.3,1); }
+  .evaluation-bar-score, .evaluation-bar-scoreAbbreviated {
+    position:absolute; left:0; right:0; z-index:2; text-align:center; pointer-events:none;
+    font:700 10px/1 var(--font); padding:5px 0; white-space:nowrap; }
+  .evaluation-bar-scoreAbbreviated { display:none; }
+  .evaluation-bar-dark  { color:#403d39; }
+  .evaluation-bar-light { color:#fff; }
+  @media (max-width:59.999em) {
+    .evaluation-bar-score { display:none; }
+    .evaluation-bar-scoreAbbreviated { display:block; } }
 
   .sq { position:absolute; top:0; left:0; width:12.5%; height:12.5%; }
   .sq.last, .sq.sel { background:rgba(255,255,51,.5); }
@@ -143,25 +148,19 @@
   #engineBar { height:4px; background:#1c1b19; border-radius:99px; overflow:hidden; }
   #engineBarFill { height:100%; width:0; background:var(--green); transition:width .2s; }
 
-  #debugBox { margin-top:12px; border-top:1px solid rgba(255,255,255,.08); padding-top:10px; }
-  #debugHead { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
-  #debugHead span { flex:1; font-weight:700; color:var(--muted); text-transform:uppercase;
-                    letter-spacing:.5px; font-size:11px; }
-  #debugHead button { flex:0 0 auto; padding:4px 8px; font-size:11px; border-radius:4px; }
-  #debugLog { margin:0; max-height:320px; overflow:auto; background:#0f0e0d; color:#c9d1d9;
-              font:11px/1.35 ui-monospace, Consolas, monospace; padding:8px; border-radius:4px;
-              white-space:pre-wrap; word-break:break-word; -webkit-user-select:text; user-select:text; }
-  #debugLog .err { color:#f08a7a; }
-  #debugLog .ok  { color:#9bd46b; }
-  #debugLog .out { color:#8ab4f8; }
-  #debugLog .in  { color:#e3b341; }
 </style>
 </head>
 <body>
 <div id="boardArea">
   <div id="evalWrap">
-    <div id="evalBar"><div id="evalWhite"></div></div>
-    <span id="evalScore">…</span>
+    <div class="evaluation-bar-bar">
+      <span id="evalScoreShort" class="evaluation-bar-scoreAbbreviated evaluation-bar-dark">0.0</span>
+      <span id="evalScore" class="evaluation-bar-score evaluation-bar-dark">0.00</span>
+      <div class="evaluation-bar-fill">
+        <div class="evaluation-bar-color evaluation-bar-black"></div>
+        <div class="evaluation-bar-color evaluation-bar-white" id="evalWhite"></div>
+      </div>
+    </div>
   </div>
   <div id="board">
     <div class="layer" id="squares"></div>
@@ -188,14 +187,6 @@
     </select>
     <div id="engineStatus">Loading engine…</div>
     <div id="engineBar"><div id="engineBarFill"></div></div>
-    <div id="debugBox">
-      <div id="debugHead">
-        <span>Engine log</span>
-        <button id="debugCopy" type="button">Copy</button>
-        <button id="debugClear" type="button">Clear</button>
-      </div>
-      <pre id="debugLog"></pre>
-    </div>
   </div>
 </aside>
 
@@ -263,48 +254,10 @@ function canUseThreaded() {
   return typeof crossOriginIsolated !== "undefined" && crossOriginIsolated === true;
 }
 
-// ── on-page debug console ──────────────────────────────────────────────────
-const DEBUG = true;
-const debugLogEl = document.getElementById("debugLog");
-const debugLines = [];
-
-function dlog(tag, text, cls) {
-  if (!DEBUG) return;
-  const ts = (performance.now() / 1000).toFixed(2);
-  const line = `[${ts}] [${tag}] ${text}`;
-  debugLines.push({ line, cls });
-  if (debugLines.length > 800) debugLines.shift();
-  debugLogEl.innerHTML = debugLines
-    .map(l => l.cls ? `<span class="${l.cls}">${escapeHtml(l.line)}</span>` : escapeHtml(l.line))
-    .join("\n");
-  debugLogEl.scrollTop = debugLogEl.scrollHeight;
-  console.log(line);
+// ── console-only logging (the on-page log box was removed) ─────────────────
+function dlog(tag, text) {
+  console.log(`[${(performance.now() / 1000).toFixed(2)}] [${tag}] ${text}`);
 }
-
-function escapeHtml(s) {
-  return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-}
-
-document.getElementById("debugClear").onclick = () => {
-  debugLines.length = 0;
-  debugLogEl.textContent = "";
-};
-
-document.getElementById("debugCopy").onclick = async () => {
-  const text = debugLines.map(l => l.line).join("\n");
-  const btn = document.getElementById("debugCopy");
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text; document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); } catch {}
-    ta.remove();
-  }
-  btn.textContent = "Copied";
-  setTimeout(() => btn.textContent = "Copy", 1200);
-};
-
 // ── helpers ──────────────────────────────────────────────────────────────────
 const fmtMB = b => (b / (1024 * 1024)).toFixed(b < 10 * 1024 * 1024 ? 2 : 1) + " MB";
 
@@ -439,6 +392,7 @@ class StockfishEngine {
 // ─── evaluation bar state ────────────────────────────────────────────────────
 const evalWhiteEl = document.getElementById("evalWhite");
 const evalScoreEl = document.getElementById("evalScore");
+const evalShortEl = document.getElementById("evalScoreShort");
 const engineSel   = document.getElementById("engineSel");
 
 let engine = null;
@@ -449,14 +403,31 @@ let engineLabel = "";
 let pendingEval = null;
 let loadToken = 0;
 
-const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-2000, Math.min(2000, cp)))) - 1);
-const fmtCp  = cp => (cp >= 0 ? "+" : "-") + (Math.abs(cp) / 100).toFixed(2);
+// curve calibrated to chess.com's bar: +0.24 puts white at 52.7%
+const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.0045 * Math.max(-2000, Math.min(2000, cp)))) - 1);
+const fmtCp  = cp => cp === 0 ? "0.00" : (cp > 0 ? "+" : "-") + (Math.abs(cp) / 100).toFixed(2);
 
-function setBar(pct, text) {
-  pct = Math.max(0, Math.min(100, pct));
-  evalWhiteEl.style.height = pct + "%";
+function shortText(t) {                      // "+0.24" -> "0.2", "-1.37" -> "-1.4"; mates/results unchanged
+  if (!/^[+-]?\d+\.\d\d$/.test(t)) return t;
+  const n = parseFloat(t), a = Math.abs(n).toFixed(1);
+  return (n < 0 && a !== "0.0" ? "-" : "") + a;
+}
+
+let lastBar = [50, "0.00"];
+function setBar(pct, text) { lastBar = [Math.max(0, Math.min(100, pct)), text]; applyBar(); }
+
+function applyBar() {                         // also re-run on flip
+  const [pct, text] = lastBar, whiteLeads = pct >= 50, black = 100 - pct;
+  evalWhiteEl.style.transform = `translate3d(0, ${flipped ? -black : black}%, 0)`;
   evalScoreEl.textContent = text;
-  evalScoreEl.style.top = Math.max(7, Math.min(93, 100 - pct)) + "%";
+  evalShortEl.textContent = shortText(text);
+  const atTop = whiteLeads === flipped;       // label sits at the leading side's end of the bar
+  for (const el of [evalScoreEl, evalShortEl]) {
+    el.style.top = atTop ? "0" : "auto";
+    el.style.bottom = atTop ? "auto" : "0";
+    el.classList.toggle("evaluation-bar-dark", whiteLeads);
+    el.classList.toggle("evaluation-bar-light", !whiteLeads);
+  }
 }
 
 function terminalBar() {
@@ -516,6 +487,8 @@ function handleLine(line) {
   if (!engineSearching || chess.isGameOver()) return;
   if (!line.startsWith("info") || !line.includes(" score ")) return;
 
+  const dm = /\bdepth (\d+)/.exec(line);
+  if (dm && +dm[1] < 6) return;               // depth-1/2 scores swing wildly
   const m = /\bscore (cp|mate) (-?\d+)/.exec(line);
   if (!m) return;
 
@@ -906,7 +879,7 @@ document.getElementById("undo").onclick = () => {
   select(null);
   requestEval();
 };
-document.getElementById("flip").onclick = () => { flipped = !flipped; render(); };
+document.getElementById("flip").onclick = () => { flipped = !flipped; render(); applyBar(); };
 document.getElementById("new").onclick = () => { chess.reset(); last = null; endAnimated = false; select(null); requestEval(); };
 
 engineSel.addEventListener("change", e => loadEngine(e.target.value));
