@@ -465,8 +465,15 @@ function requestEval() {
   startSearch(p);
 }
 
+let handshakeSent = false;
+
 function handleLine(line) {
   if (!engine) return;
+
+  if (line === "__engine_ready__") {
+    if (!handshakeSent) { handshakeSent = true; engine.post("uci"); }
+    return;
+  }
 
   if (line === "uciok") { engine.post("isready"); return; }
 
