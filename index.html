@@ -340,20 +340,18 @@ class StockfishEngine {
       if (!jsEntry) throw new Error("No .js file in engine bundle");
 
       let workerUrl;
-      let handshakeAfterBoot = false;
 
       if (IS_WEBKIT) {
-        // WebKit rejects blob-URL workers whose bootstrap calls importScripts
-        // (NetworkError: Load failed). Use the real worker file instead.
         workerUrl = "./engine-worker.js";
-        handshakeAfterBoot = true;
       } else {
-        // Chromium / Firefox: blob bootstrap is fine.
         const boot = `
           self.Module = {
             locateFile: function (name) {
               var m = ${JSON.stringify(locate)};
               return Object.prototype.hasOwnProperty.call(m, name) ? m[name] : name;
+            },
+            onRuntimeInitialized: function () {
+              self.postMessage("__engine_ready__");
             }
           };
           importScripts(${JSON.stringify(locate[jsEntry.name])});
@@ -378,8 +376,7 @@ class StockfishEngine {
         text: "Engine worker error: " + (e.message || "unknown"),
       });
 
-      if (handshakeAfterBoot) {
-        // Tell the real worker which blob URLs to use, then start UCI.
+      if (IS_WEBKIT) {
         this.worker.postMessage({
           type: "boot",
           locate,
@@ -388,7 +385,7 @@ class StockfishEngine {
       }
 
       this.onStatus({ kind: "info", text: "Handshake (uci → isready)…" });
-      this.worker.postMessage("uci");
+      // NOTE: "uci" is no longer sent here. It goes out when __engine_ready__ arrives.
       return true;
 
     } catch (err) {
