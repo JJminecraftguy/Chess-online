@@ -143,7 +143,6 @@
   #engineBar { height:4px; background:#1c1b19; border-radius:99px; overflow:hidden; }
   #engineBarFill { height:100%; width:0; background:var(--green); transition:width .2s; }
 
-  /* debug console */
   #debugBox { margin-top:12px; border-top:1px solid rgba(255,255,255,.08); padding-top:10px; }
   #debugHead { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
   #debugHead span { flex:1; font-weight:700; color:var(--muted); text-transform:uppercase;
@@ -223,18 +222,15 @@
 <script type="module">
 import { Chess } from "./ultrachess.js";
 
-const USE_REMOTE_ENGINE_URLS = false;
-const GH_FULL = "https://github.com/JJminecraftguy/Stockfish/releases/download/wasm-74c57ac591e67b367abe1534288fc53c332c9b4e";
-const GH_LITE = "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2";
-
+// Engine files are expected next to the HTML in ./stockfish-lite/ and ./stockfish-full/.
 const ENGINES = {
   "lite-single": {
     label: "Lite — single-threaded",
     size: "~1.9 MB",
     needsCOI: false,
     files: [
-      { name: "stockfish-19-lite-single.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite-single.js`   : "./stockfish-lite/stockfish-19-lite-single.js" },
-      { name: "stockfish-19-lite-single.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite-single.wasm` : "./stockfish-lite/stockfish-19-lite-single.wasm" },
+      { name: "stockfish-19-lite-single.js",   url: "./stockfish-lite/stockfish-19-lite-single.js" },
+      { name: "stockfish-19-lite-single.wasm", url: "./stockfish-lite/stockfish-19-lite-single.wasm" },
     ],
   },
   lite: {
@@ -242,8 +238,8 @@ const ENGINES = {
     size: "~1.9 MB",
     needsCOI: true,
     files: [
-      { name: "stockfish-19-lite.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite.js`   : "./stockfish-lite/stockfish-19-lite.js" },
-      { name: "stockfish-19-lite.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite.wasm` : "./stockfish-lite/stockfish-19-lite.wasm" },
+      { name: "stockfish-19-lite.js",   url: "./stockfish-lite/stockfish-19-lite.js" },
+      { name: "stockfish-19-lite.wasm", url: "./stockfish-lite/stockfish-19-lite.wasm" },
     ],
   },
   full: {
@@ -251,9 +247,9 @@ const ENGINES = {
     size: "~139 MB",
     needsCOI: true,
     files: [
-      { name: "stockfish.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_FULL}/stockfish.js`   : "./stockfish-full/stockfish.js" },
-      { name: "stockfish.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_FULL}/stockfish.wasm` : "./stockfish-full/stockfish.wasm" },
-      { name: "stockfish.data", url: USE_REMOTE_ENGINE_URLS ? `${GH_FULL}/stockfish.data` : "./stockfish-full/stockfish.data" },
+      { name: "stockfish.js",   url: "./stockfish-full/stockfish.js" },
+      { name: "stockfish.wasm", url: "./stockfish-full/stockfish.wasm" },
+      { name: "stockfish.data", url: "./stockfish-full/stockfish.data" },
     ],
   },
 };
@@ -312,30 +308,24 @@ document.getElementById("debugCopy").onclick = async () => {
 // ── helpers ──────────────────────────────────────────────────────────────────
 const fmtMB = b => (b / (1024 * 1024)).toFixed(b < 10 * 1024 * 1024 ? 2 : 1) + " MB";
 
-async function fetchBlobWithProgress(url, onProgress) {
+async function preloadWithProgress(url, onProgress) {
   const res = await fetch(url, { cache: "force-cache" });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   const total = Number(res.headers.get("Content-Length")) || 0;
   if (!res.body || !res.body.getReader) {
     const b = await res.blob();
     onProgress(b.size, b.size || total);
-    return b;
+    return b.size;
   }
   const reader = res.body.getReader();
-  const chunks = [];
   let received = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
     received += value.length;
     onProgress(received, total);
   }
-  const type = url.endsWith(".js") ? "text/javascript"
-             : url.endsWith(".wasm") ? "application/wasm"
-             : url.endsWith(".data") ? "application/octet-stream"
-             : "";
-  return new Blob(chunks, type ? { type } : undefined);
+  return received;
 }
 
 function setEngineStatus({ kind, text, pct }) {
@@ -354,7 +344,6 @@ class StockfishEngine {
   constructor({ label, files, needsCOI, onStatus, onLine }) {
     Object.assign(this, { label, files, needsCOI, onStatus, onLine });
     this.worker = null;
-    this.blobUrls = [];
   }
 
   async start() {
@@ -369,74 +358,34 @@ class StockfishEngine {
     }
 
     try {
+      // Pre-fetch each file with progress so the bar reflects real network
+      // cost. The worker itself will re-fetch from the HTTP cache, which is
+      // instant once we've warmed it here.
       let bytes = 0;
-      const blobs = [];
       for (const f of this.files) {
-        dlog("dl", `fetching ${f.name} from ${f.url}`);
+        dlog("dl", `preloading ${f.name} from ${f.url}`);
         this.onStatus({ kind: "info", text: `Downloading ${f.name}…`, pct: 0 });
-        const blob = await fetchBlobWithProgress(f.url, (got, tot) => {
+        const size = await preloadWithProgress(f.url, (got, tot) => {
           const pct = tot ? (got / tot) * 100 : 0;
-          const size = tot ? `${fmtMB(got)} / ${fmtMB(tot)}` : fmtMB(got);
-          this.onStatus({ kind: "info", text: `Downloading ${f.name} — ${size}`, pct });
+          const shown = tot ? `${fmtMB(got)} / ${fmtMB(tot)}` : fmtMB(got);
+          this.onStatus({ kind: "info", text: `Downloading ${f.name} — ${shown}`, pct });
         });
-        dlog("dl", `${f.name}: got ${fmtMB(blob.size)} (type=${blob.type || "none"})`);
-        blobs.push({ name: f.name, blob });
-        bytes += blob.size;
+        dlog("dl", `${f.name}: ${fmtMB(size)}`);
+        bytes += size;
       }
       this.onStatus({
         kind: "info",
-        text: `Downloaded all ${blobs.length} engine files (${fmtMB(bytes)}). Starting engine…`,
+        text: `Downloaded all ${this.files.length} engine files (${fmtMB(bytes)}). Starting engine…`,
         pct: 100,
       });
-      dlog("dl", `all files fetched, total ${fmtMB(bytes)}`);
 
-      const locate = {};
-      for (const b of blobs) {
-        const u = URL.createObjectURL(b.blob);
-        this.blobUrls.push(u);
-        locate[b.name] = u;
-      }
-      const jsEntry = blobs.find(b => b.name.endsWith(".js"));
-      if (!jsEntry) throw new Error("No .js file in engine bundle");
-
-      let workerUrl;
-
-      if (IS_WEBKIT) {
-        workerUrl = "./engine-worker.js";
-        dlog("boot", "WebKit → real worker file: " + workerUrl);
-      } else {
-        const boot = `
-          function dbg(t) { try { self.postMessage({type:"debug", text:"blob: " + t}); } catch(e) {} }
-          dbg("blob bootstrap executing");
-          self.Module = {
-            locateFile: function (name) {
-              var m = ${JSON.stringify(locate)};
-              var hit = Object.prototype.hasOwnProperty.call(m, name);
-              dbg("locateFile(" + name + ") → " + (hit ? "blob URL" : name));
-              return hit ? m[name] : name;
-            },
-            onRuntimeInitialized: function () {
-              dbg("onRuntimeInitialized fired");
-              self.postMessage("__engine_ready__");
-            }
-          };
-          try {
-            importScripts(${JSON.stringify(locate[jsEntry.name])});
-            dbg("importScripts OK");
-          } catch (err) {
-            dbg("importScripts THREW: " + (err && err.message || err));
-          }
-          setTimeout(function() {
-            dbg("1s fallback timer");
-            self.postMessage("__engine_ready__");
-          }, 1000);
-        `;
-        workerUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));
-        this.blobUrls.push(workerUrl);
-        dlog("boot", "Chromium/Firefox → blob worker bootstrap");
-      }
-
-      dlog("boot", "creating worker: " + (workerUrl.startsWith("blob:") ? "blob URL" : workerUrl));
+      // Load the glue file directly as the worker — the nmrugg build is
+      // designed to be run as a worker, so message dispatch is wired
+      // synchronously during script evaluation, not after async wasm init.
+      const jsFile = this.files.find(f => f.name.endsWith(".js"));
+      if (!jsFile) throw new Error("No .js file in engine bundle");
+      const workerUrl = jsFile.url;
+      dlog("boot", "creating direct worker: " + workerUrl);
       this.worker = new Worker(workerUrl);
 
       this.worker.onmessage = ev => {
@@ -460,16 +409,9 @@ class StockfishEngine {
         });
       };
 
-      if (IS_WEBKIT) {
-        dlog("boot", "posting boot message to worker");
-        this.worker.postMessage({
-          type: "boot",
-          locate,
-          jsUrl: locate[jsEntry.name],
-        });
-      }
-
       this.onStatus({ kind: "info", text: "Handshake (uci → isready)…" });
+      dlog("boot", "posting uci to worker");
+      this.worker.postMessage("uci");
       return true;
 
     } catch (err) {
@@ -491,8 +433,6 @@ class StockfishEngine {
 
   stop() {
     if (this.worker) { this.worker.terminate(); this.worker = null; }
-    for (const u of this.blobUrls) URL.revokeObjectURL(u);
-    this.blobUrls = [];
   }
 }
 
@@ -508,8 +448,6 @@ let engineSearchTurn = 0;
 let engineLabel = "";
 let pendingEval = null;
 let loadToken = 0;
-let handshakeSent = false;
-let startupTimer = null;
 
 const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-2000, Math.min(2000, cp)))) - 1);
 const fmtCp  = cp => (cp >= 0 ? "+" : "-") + (Math.abs(cp) / 100).toFixed(2);
@@ -558,16 +496,6 @@ function requestEval() {
 
 function handleLine(line) {
   if (!engine) return;
-
-  if (line === "__engine_ready__") {
-    if (startupTimer) { clearTimeout(startupTimer); startupTimer = null; }
-    if (!handshakeSent) {
-      handshakeSent = true;
-      dlog("page", "engine ready → sending uci", "ok");
-      engine.post("uci");
-    }
-    return;
-  }
 
   if (line === "uciok") { engine.post("isready"); return; }
 
@@ -638,12 +566,10 @@ async function loadEngine(kind) {
 
   dlog("load", `requested engine "${kind}"`);
   if (engine) { engine.stop(); engine = null; }
-  if (startupTimer) { clearTimeout(startupTimer); startupTimer = null; }
   engineReady = false;
   engineSearching = false;
   engineSearchTurn = 0;
   pendingEval = null;
-  handshakeSent = false;
   setBar(50, "…");
 
   engineLabel = cfg.label;
@@ -663,16 +589,6 @@ async function loadEngine(kind) {
     dlog("load", `engine "${kind}" failed; falling back to lite-single`, "err");
     engineSel.value = "lite-single";
     return loadEngine("lite-single");
-  }
-
-  if (ok) {
-    dlog("load", "worker created — waiting for __engine_ready__");
-    startupTimer = setTimeout(() => {
-      if (!handshakeSent) {
-        dlog("timeout", "no __engine_ready__ within 6s — see earlier log", "err");
-        setEngineStatus({ kind: "error", text: "Engine startup timed out — see debug log." });
-      }
-    }, 6000);
   }
 }
 
@@ -1008,4 +924,3 @@ loadEngine(engineSel.value);
 </script>
 </body>
 </html>
-
