@@ -14,16 +14,13 @@
          font:15px/1.4 var(--font); display:flex; flex-wrap:wrap;
          gap:20px; justify-content:center; align-items:flex-start; padding:20px; }
 
-  /* board + evaluation bar wrapper */
   #boardArea { display:flex; gap:8px; width:min(92vw, 90vh, 714px); max-width:100%; }
 
-  /* 1. board background */
   #board { position:relative; flex:1 1 0; min-width:0; aspect-ratio:1;
            background:url("./boards/green.png") center/100% 100%;
            container-type:inline-size; touch-action:none; user-select:none; border-radius:3px; -webkit-user-select:none; }
   .layer { position:absolute; inset:0; }
 
-  /* ---- evaluation bar ---- */
   #evalWrap { position:relative; flex:0 0 26px; }
   #evalBar { position:absolute; inset:0; border-radius:3px; overflow:hidden;
              background:#403d39; box-shadow:inset 0 0 0 1px rgba(0,0,0,.4); }
@@ -38,39 +35,34 @@
                pointer-events:none; z-index:2;
                transition:top .45s cubic-bezier(.2,.7,.3,1); }
 
-  /* 2. squares: highlights + move indicators */
   .sq { position:absolute; top:0; left:0; width:12.5%; height:12.5%; }
   .sq.last, .sq.sel { background:rgba(255,255,51,.5); }
-  /* illegal move while in check: the king's square flashes red 3 times */
   .sq .ov { position:absolute; inset:0; background:#ff0000; opacity:0; animation:ck-flash .5s step-end 3; }
-  @keyframes ck-flash { 0% { opacity:.5; } 50% { opacity:0; } }   /* 250ms on, 250ms off, x3 = 1.5s, like chess.com */
+  @keyframes ck-flash { 0% { opacity:.5; } 50% { opacity:0; } }
   .sq.hint::before { content:""; position:absolute; left:33.5%; top:33.5%; width:33%; height:33%;
                      border-radius:50%; background:var(--hint); }
   .sq.cap::before { content:""; position:absolute; inset:0; border-radius:50%;
-                    border:1.25cqw solid var(--hint); }   /* fills the square; 1.25cqw = 10% of a square */
-  .sq.hover { box-shadow:inset 0 0 0 .625cqw rgba(255,255,255,.65); }   /* 5% of a square */
-  .sq.mark { background:rgba(235,97,80,.8); }            /* right-click mark */
+                    border:1.25cqw solid var(--hint); }
+  .sq.hover { box-shadow:inset 0 0 0 .625cqw rgba(255,255,255,.65); }
+  .sq.mark { background:rgba(235,97,80,.8); }
   #arrows { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:12; }
 
-  /* coordinates: chess.com's system-font stack at weight 600, opposite square colour */
   #coords { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
   :root { --coord-font:var(--font); }
   #coords text { font-family:var(--coord-font); font-weight:700; font-size:2.8px; }
 
-  /* 3. pieces */
   #pieces { pointer-events:none; }
   .pc { position:absolute; top:0; left:0; width:12.5%; height:12.5%; background:center/100% no-repeat; }
-  .pc.anim { transition:transform 180ms ease-in-out; }   /* click-move slide */
+  .pc.anim { transition:transform 180ms ease-in-out; }
   .pc.drag { z-index:10; transition:none; }
   #board.grab { cursor:grabbing; }
 
-  /* game-over badges — timing matches chess.com: 0.3s in, 0.7s hold, 0.3s into the corner */
   .badge { position:absolute; top:0; left:0; width:12.5%; height:12.5%; pointer-events:none; z-index:15;
            --s:12.5cqw; --r:18.75%; --x:95%; --y:5%; --c:#e02828; --t:#e02828; --tint:rgba(224,40,40,.8); }
   .badge.win  { --c:#83b84f; --t:#83b84f; --tint:rgba(131,184,79,.8); }
   .badge.draw { --c:#555351; --t:#555351; --tint:rgba(85,83,81,.8); }
-  .badge.top   { --y:var(--r); --ty:calc(var(--s) * 15 / 82.5); }       /* top row: circle tucks down */
-  .badge.right { --x:calc(100% - var(--r)); --tx:100%; --ttx:-100%; --to:100% 50%; }   /* h-file: tucks left */
+  .badge.top   { --y:var(--r); --ty:calc(var(--s) * 15 / 82.5); }
+  .badge.right { --x:calc(100% - var(--r)); --tx:100%; --ttx:-100%; --to:100% 50%; }
   .badge .tint { position:absolute; inset:0; background:var(--tint); }
   .badge .bg { position:absolute; left:var(--x); top:var(--y); width:calc(var(--r) * 2); height:calc(var(--r) * 2);
                translate:-50% -50%; border-radius:50%; background:var(--c); box-shadow:0 1px rgba(0,0,0,.35); z-index:1; }
@@ -96,9 +88,8 @@
   @keyframes b-textshrink { to { opacity:0; transform:scaleX(0); } }
   @keyframes b-growin { from { opacity:0; left:50%; top:62.5%; scale:.4; } to { left:50%; top:62.5%; scale:1; } }
   @keyframes b-corner { from { left:50%; top:62.5%; scale:1; } to { left:var(--x); top:var(--y); scale:.55; } }
-  @keyframes b-bg { from { opacity:0; width:80%; } }   /* the pill squeezes into the circle */
+  @keyframes b-bg { from { opacity:0; width:80%; } }
 
-  /* promotion picker */
   #promo { position:absolute; display:none; flex-direction:column; width:12.5%; z-index:20; overflow:hidden;
            background:#fff; box-shadow:0 4px 18px rgba(0,0,0,.6); border-radius:3px; }
   #promo div { aspect-ratio:1; background:center/100% no-repeat; cursor:pointer; }
@@ -107,7 +98,6 @@
   #promo .cancel:hover { background-color:#e4e4e4; }
   #promo .cancel svg { width:14%; stroke:#828282; stroke-width:3; stroke-linecap:round; }
 
-  /* promotion: chess.com-style shadow, hover scale and open/close animation */
   #promo { overflow:visible; box-shadow:3px 3px 10px rgba(0,0,0,.65); }
   #promo .cancel { border-radius:3px 3px 0 0; }
   #promo.top .cancel { border-radius:0 0 3px 3px; }
@@ -119,7 +109,7 @@
   #promo.closing { pointer-events:none; animation:promo-out .2s cubic-bezier(.32,0,.67,0) forwards; }
   #promo.closing.top { animation-name:promo-out-top; }
   #promo.closing > div { opacity:0; transition:opacity 80ms; }
-  #promo.closing > div:nth-child(1) { transition-delay:150ms; }   /* queen last */
+  #promo.closing > div:nth-child(1) { transition-delay:150ms; }
   #promo.closing > div:nth-child(2) { transition-delay:100ms; }
   #promo.closing > div:nth-child(3) { transition-delay:50ms; }
   @keyframes promo-in      { from { clip-path:inset(100% -30px -30px -30px); } to { clip-path:inset(-30px); } }
@@ -140,13 +130,13 @@
   button.primary { background:var(--green); box-shadow:0 4px 0 #45753c; }
   button:hover { filter:brightness(1.1); }
 
-  /* engine loader box */
   #engineBox { margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);
                display:flex; flex-direction:column; gap:6px; }
   #engineBox label { font-weight:700; color:var(--muted); text-transform:uppercase;
                      letter-spacing:.5px; font-size:11px; }
   #engineSel { width:100%; padding:8px; border-radius:5px; border:0;
                background:#3c3a37; color:var(--text); font:inherit; }
+  #engineSel option:disabled { color:#6d6a66; font-style:italic; }
   #engineStatus { color:var(--muted); font-size:12px; line-height:1.35; min-height:2.6em; }
   #engineStatus.ok { color:#9bd46b; font-weight:600; }
   #engineStatus.error { color:#f08a7a; }
@@ -179,41 +169,71 @@
   <div id="engineBox">
     <label for="engineSel">Engine</label>
     <select id="engineSel">
+      <option value="lite-single" selected>Lite — single-threaded (~1.9 MB)</option>
       <option value="lite">Lite — threaded (~1.9 MB)</option>
       <option value="full">Full — threaded (~139 MB)</option>
     </select>
-    <div id="engineStatus">Loading lite engine…</div>
+    <div id="engineStatus">Loading engine…</div>
     <div id="engineBar"><div id="engineBarFill"></div></div>
   </div>
 </aside>
 
-<script src="coi-serviceworker.js"></script>
-  
+<!--
+  WebKit (every iOS browser including iPad Brave, plus macOS Safari) ignores
+  COOP/COEP headers injected by a service worker, so threaded WASM can never
+  work there.  That's why the coi-serviceworker loader is injected only on
+  non-WebKit browsers that aren't already cross-origin isolated.
+-->
+<script>
+(function () {
+  const ua = navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua) ||
+                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isMacSafari = /Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR|Brave/.test(ua);
+  globalThis.IS_WEBKIT = isIOS || isMacSafari;
+
+  const alreadyIsolated = typeof crossOriginIsolated !== "undefined" && crossOriginIsolated === true;
+  if (globalThis.IS_WEBKIT) {
+    console.info("COI service worker skipped: WebKit does not honor SW-injected isolation headers.");
+  } else if (!alreadyIsolated) {
+    // First visit on Chromium/Firefox: register the SW, it will reload the page once.
+    const s = document.createElement("script");
+    s.src = "coi-serviceworker.js";
+    s.onerror = () => console.warn("Could not load coi-serviceworker.js");
+    document.head.appendChild(s);
+  }
+})();
+</script>
+
 <script type="module">
 import { Chess } from "./ultrachess.js";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Engine sources (see the file comments at the very top of this script block
-// for the download URLs).  Set USE_REMOTE_ENGINE_URLS = true to try loading
-// straight from GitHub — the release assets often do not send CORS headers,
-// so local files are the reliable path.
-// ─────────────────────────────────────────────────────────────────────────────
 const USE_REMOTE_ENGINE_URLS = false;
-
 const GH_FULL = "https://github.com/JJminecraftguy/Stockfish/releases/download/wasm-74c57ac591e67b367abe1534288fc53c332c9b4e";
 const GH_LITE = "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2";
 
 const ENGINES = {
-  lite: {
-    label: "lite (threaded)",
+  "lite-single": {
+    label: "Lite — single-threaded",
+    size: "~1.9 MB",
     needsCOI: false,
     files: [
-      { name: "stockfish-19-lite.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite.js`   : "./stockfish/stockfish-19-lite.js" },
-      { name: "stockfish-19-lite.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite.wasm` : "./stockfish/stockfish-19-lite.wasm" },
+      { name: "stockfish-19-lite-single.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite-single.js`   : "./stockfish-lite/stockfish-19-lite-single.js" },
+      { name: "stockfish-19-lite-single.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite-single.wasm` : "./stockfish-lite/stockfish-19-lite-single.wasm" },
+    ],
+  },
+  lite: {
+    label: "Lite — threaded",
+    size: "~1.9 MB",
+    needsCOI: true,
+    files: [
+      { name: "stockfish-19-lite.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite.js`   : "./stockfish-lite/stockfish-19-lite.js" },
+      { name: "stockfish-19-lite.wasm", url: USE_REMOTE_ENGINE_URLS ? `${GH_LITE}/stockfish-19-lite.wasm` : "./stockfish-lite/stockfish-19-lite.wasm" },
     ],
   },
   full: {
-    label: "full (threaded, ~139 MB)",
+    label: "Full — threaded",
+    size: "~139 MB",
     needsCOI: true,
     files: [
       { name: "stockfish.js",   url: USE_REMOTE_ENGINE_URLS ? `${GH_FULL}/stockfish.js`   : "./stockfish-full/stockfish.js" },
@@ -222,6 +242,15 @@ const ENGINES = {
     ],
   },
 };
+
+// ── environment capabilities ────────────────────────────────────────────────
+const IS_WEBKIT = !!globalThis.IS_WEBKIT;
+
+function canUseThreaded() {
+  if (IS_WEBKIT) return false;
+  if (typeof SharedArrayBuffer === "undefined") return false;
+  return typeof crossOriginIsolated !== "undefined" && crossOriginIsolated === true;
+}
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 const fmtMB = b => (b / (1024 * 1024)).toFixed(b < 10 * 1024 * 1024 ? 2 : 1) + " MB";
@@ -268,11 +297,13 @@ class StockfishEngine {
   }
 
   async start() {
-    if (this.needsCOI && typeof crossOriginIsolated !== "undefined" && !crossOriginIsolated) {
+    if (this.needsCOI && !canUseThreaded()) {
       this.onStatus({
         kind: "error",
-        text: "Full engine needs cross-origin isolation (COOP/COEP headers). " +
-              "Either add those headers to the server or stay on lite.",
+        text: IS_WEBKIT
+          ? "Threaded engines cannot run on WebKit: iOS browsers (including Brave) and macOS Safari " +
+            "never honor service-worker-injected COOP/COEP, so SharedArrayBuffer is unavailable."
+          : "Threaded engines need cross-origin isolation (COOP/COEP). This page isn't isolated.",
       });
       return false;
     }
@@ -305,7 +336,6 @@ class StockfishEngine {
       const jsEntry = blobs.find(b => b.name.endsWith(".js"));
       if (!jsEntry) throw new Error("No .js file in engine bundle");
 
-      // Bootstrap worker: configures Module.locateFile then imports the glue.
       const boot = `
         self.Module = {
           locateFile: function (name) {
@@ -355,7 +385,7 @@ class StockfishEngine {
   }
 }
 
-// ─── stockfish evaluation state ──────────────────────────────────────────────
+// ─── evaluation bar state ────────────────────────────────────────────────────
 const evalWhiteEl = document.getElementById("evalWhite");
 const evalScoreEl = document.getElementById("evalScore");
 const engineSel   = document.getElementById("engineSel");
@@ -438,13 +468,49 @@ function handleLine(line) {
   if (!m) return;
 
   let v = +m[2];
-  if (engineSearchTurn === 1) v = -v;               // engine reports side-to-move POV → normalise to White
+  if (engineSearchTurn === 1) v = -v;
 
   if (m[1] === "cp")   setBar(winPct(v), fmtCp(v));
   else if (v !== 0)    setBar(v > 0 ? 100 : 0, (v > 0 ? "M" : "-M") + Math.abs(v));
 }
 
+// ─── engine dropdown ────────────────────────────────────────────────────────
+function refreshEngineOptions() {
+  const coi = canUseThreaded();
+  for (const opt of engineSel.options) {
+    const cfg = ENGINES[opt.value];
+    if (!cfg) continue;
+    const base = `${cfg.label} (${cfg.size})`;
+    if (cfg.needsCOI && !coi) {
+      opt.disabled = true;
+      const why = IS_WEBKIT ? "not supported on WebKit" : "needs cross-origin isolation";
+      opt.textContent = `${base} — ${why}`;
+    } else {
+      opt.disabled = false;
+      opt.textContent = base;
+    }
+  }
+
+  if (engineSel.selectedOptions[0]?.disabled) {
+    engineSel.value = "lite-single";
+  }
+}
+
 async function loadEngine(kind) {
+  const cfg = ENGINES[kind];
+  if (!cfg) return;
+
+  if (cfg.needsCOI && !canUseThreaded()) {
+    setEngineStatus({
+      kind: "error",
+      text: IS_WEBKIT
+        ? "Threaded engines cannot run on WebKit. Use lite (single-threaded)."
+        : "Threaded engines need cross-origin isolation. Use lite (single-threaded).",
+    });
+    engineSel.value = "lite-single";
+    return loadEngine("lite-single");
+  }
+
   const myToken = ++loadToken;
 
   if (engine) { engine.stop(); engine = null; }
@@ -454,7 +520,6 @@ async function loadEngine(kind) {
   pendingEval = null;
   setBar(50, "…");
 
-  const cfg = ENGINES[kind];
   engineLabel = cfg.label;
 
   const e = new StockfishEngine({
@@ -467,19 +532,19 @@ async function loadEngine(kind) {
   engine = e;
 
   const ok = await e.start();
-  if (myToken !== loadToken) return;                 // user switched again while loading
-  if (!ok && kind !== "lite") {
-    setEngineStatus({ kind: "error", text: "Full engine unavailable — falling back to lite." });
-    engineSel.value = "lite";
-    return loadEngine("lite");
+  if (myToken !== loadToken) return;
+  if (!ok && kind !== "lite-single") {
+    console.warn(`Engine "${kind}" failed to start; falling back to lite-single.`);
+    engineSel.value = "lite-single";
+    return loadEngine("lite-single");
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Chess game
+// Chess game (unchanged)
 // ─────────────────────────────────────────────────────────────────────────────
 const IMG = "./pieces/neo/";
-const TYPES = "pnbrqk";                      // PieceType: Pawn=0 … King=5
+const TYPES = "pnbrqk";
 const FILES = "abcdefgh";
 const chess = Chess.createSync();
 
@@ -491,14 +556,12 @@ const promoEl = document.getElementById("promo");
 let endAnimated = false, flipped = false, sel = null, targets = new Map(), last = null, drag = null, pendingPromo = null;
 const marks = new Set(), arrows = new Set(); let rightFrom = null;
 
-// preload all 12 pieces
 for (const c of "wb") for (const t of TYPES) new Image().src = `${IMG}${c}${t}.png`;
 
 const imgFor = (color, type) => `url(${IMG}${color === 0 ? "w" : "b"}${TYPES[type]}.png)`;
 const xy = sq => { const f = FILES.indexOf(sq[0]), r = +sq[1] - 1; return flipped ? [7 - f, r] : [f, 7 - r]; };
 const place = (el, sq) => { const [x, y] = xy(sq); el.style.transform = `translate(${x * 100}%, ${y * 100}%)`; };
 
-// build the 64 square divs once
 const sqEls = {};
 for (const f of FILES) for (let r = 1; r <= 8; r++) {
   const d = document.createElement("div");
@@ -513,15 +576,14 @@ function squareAt(e) {
   return FILES[x] + (y + 1);
 }
 
-// rank numbers top-left of the left column, file letters bottom-right of the bottom row
 function drawCoords() {
-  const isDark = (f, r) => (f + r) % 2 === 0;           // a1 (0,0) is dark
+  const isDark = (f, r) => (f + r) % 2 === 0;
   const fill = dark => dark ? "var(--light)" : "var(--dark)";
   let svg = "";
   for (let i = 0; i < 8; i++) {
-    const leftFile = flipped ? 7 : 0, rank = flipped ? i : 7 - i;   // row i from the top
+    const leftFile = flipped ? 7 : 0, rank = flipped ? i : 7 - i;
     svg += `<text x="0.75" y="${i === 0 ? 3.5 : 3.25 + i * 12.5}" fill="${fill(isDark(leftFile, rank))}">${rank + 1}</text>`;
-    const file = flipped ? 7 - i : i, bottomRank = flipped ? 7 : 0;  // column i from the left
+    const file = flipped ? 7 - i : i, bottomRank = flipped ? 7 : 0;
     svg += `<text x="${10 + i * 12.5}" y="99" fill="${fill(isDark(file, bottomRank))}">${FILES[file]}</text>`;
   }
   document.getElementById("coords").innerHTML = svg;
@@ -552,7 +614,6 @@ function render() {
   updatePanel();
 }
 
-// ---- right-click marks + arrows ----
 function drawMarks() {
   for (const [sq, el] of Object.entries(sqEls)) el.classList.toggle("mark", marks.has(sq));
   let svg = "";
@@ -561,18 +622,16 @@ function drawMarks() {
 }
 function toggle(set, key) { set.has(key) ? set.delete(key) : set.add(key); drawMarks(); }
 
-// arrow geometry from chess.com's own code: on a 100-unit board a square is 12.5 units;
-// shaft width 2.75, head 4.5 long x 6.5 wide, tail starts 4.5 from the centre, tip lands on the target centre
 function arrowSvg(a, b) {
   const [x1, y1] = xy(a).map(v => v + .5), [x2, y2] = xy(b).map(v => v + .5);
   const dx = x2 - x1, dy = y2 - y1, adx = Math.abs(dx), ady = Math.abs(dy);
   const K = 1 / 12.5, n = 2.75 / 2 * K, hh = 4.5 * K, hw = 6.5 / 2 * K, tp = 4.5 * K;
-  let L, S, pts;                                    // L: direction of the long leg, S: direction of the knight's turn
+  let L, S, pts;
   if ((adx === 1 && ady === 2) || (adx === 2 && ady === 1)) {
     const long = ady === 2;
     L = long ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
     S = long ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
-    const d = 2, f = d + n, m = 1, h = m - hh;      // two squares along, one square across
+    const d = 2, f = d + n, m = 1, h = m - hh;
     pts = [[-n, tp], [-n, f], [h, f], [h, d + hw], [m, d], [h, d - hw], [h, d - n], [n, d - n], [n, tp]];
   } else {
     const t = Math.hypot(dx, dy), u = t - hh;
@@ -580,14 +639,13 @@ function arrowSvg(a, b) {
     pts = [[-n, tp], [-n, u], [-hw, u], [0, t], [hw, u], [n, u], [n, tp]];
   }
   const pt = ([x, y]) => `${x1 + x * S[0] + y * L[0]},${y1 + x * S[1] + y * L[1]}`;
-  return `<polygon points="${pts.map(pt).join(" ")}" fill="rgba(255,170,0,.8)" opacity=".8"/>`;   // each arrow: .8 colour x .8 opacity
+  return `<polygon points="${pts.map(pt).join(" ")}" fill="rgba(255,170,0,.8)" opacity=".8"/>`;
 }
 
-// ---- game over ----
 const CROWN = '<svg viewBox="0 0 24 24"><path d="M3.5 7.5 L8 11.5 L12 4 L16 11.5 L20.5 7.5 L20.5 18 Q12 19.8 3.5 18 Z"/></svg>';
 
 function addBadges() {
-  const anim = !endAnimated; endAnimated = true;          // animate once, static on later renders
+  const anim = !endAnimated; endAnimated = true;
   const k = c => chess.findPiece({ color: c, type: 5 })[0];
   if (chess.isCheckmate()) {
     const loser = chess.turn();
@@ -607,13 +665,12 @@ function badge(sq, kind, color, anim) {
   const label = { lose: "Checkmate", win: "Winner", draw: "Draw" }[kind];
   w.innerHTML = (anim ? '<div class="tint"></div>' : "") + '<div class="bg"></div>' +
                 (anim ? `<div class="txt">${label}</div>` : "") + `<div class="ic">${icon}</div>`;
-  if (anim) w.addEventListener("animationend", e => {         // tidy up once the tint has faded
+  if (anim) w.addEventListener("animationend", e => {
     if (e.animationName === "b-out") { w.querySelector(".tint")?.remove(); w.querySelector(".txt")?.remove(); }
   });
   pcLayer.appendChild(w);
 }
 
-// ---- moves ----
 function select(sq) {
   sel = sq;
   targets = new Map();
@@ -633,7 +690,7 @@ function play(from, to, promotion, anim = false) {
   const m = targets.get(to);
   let victim = null;
   if (anim && m.captured !== undefined) {
-    const vsq = chess.pieceAt(to) ? to : to[0] + from[1];         // en passant: pawn beside, not on, the target
+    const vsq = chess.pieceAt(to) ? to : to[0] + from[1];
     victim = { sq: vsq, p: chess.pieceAt(vsq) };
   }
   chess.move(promotion === undefined ? { from, to } : { from, to, promotion });
@@ -643,29 +700,27 @@ function play(from, to, promotion, anim = false) {
   if (!anim) return;
   const mover = slide(from, to);
   if (victim && mover) ghost(victim, mover);
-  if (m.kind === 3) {                                   // castling: slide the rook too
+  if (m.kind === 3) {
     const r = to[1];
     to[0] === "g" ? slide("h" + r, "f" + r) : slide("a" + r, "d" + r);
   }
 }
 
-// start the piece on its old square, then let the CSS transition carry it to the new one
 function slide(from, to) {
   const el = pcLayer.querySelector(`[data-sq="${to}"]`);
   if (!el) return null;
   place(el, from);
-  el.getBoundingClientRect();                           // force reflow so the start position sticks
+  el.getBoundingClientRect();
   el.classList.add("anim");
   place(el, to);
   el.addEventListener("transitionend", () => el.classList.remove("anim"), { once: true });
   return el;
 }
 
-// keep the captured piece on the board until the moving piece reaches it
 function ghost({ sq, p }, mover) {
   const g = document.createElement("div");
   g.className = "pc"; g.style.backgroundImage = imgFor(p.color, p.type); place(g, sq);
-  pcLayer.insertBefore(g, pcLayer.firstChild);          // underneath the mover
+  pcLayer.insertBefore(g, pcLayer.firstChild);
   const tick = () => {
     if (!g.isConnected) return;
     const a = mover.getBoundingClientRect(), b = g.getBoundingClientRect();
@@ -686,7 +741,7 @@ function hidePromo() {
 function flashCheck() {
   const k = chess.findPiece({ color: chess.turn(), type: 5 })[0], el = sqEls[k];
   if (!el) return;
-  el.querySelectorAll(".ov").forEach(n => n.remove());       // restart if it's already flashing
+  el.querySelectorAll(".ov").forEach(n => n.remove());
   const ov = document.createElement("div");
   ov.className = "ov"; el.appendChild(ov);
   ov.addEventListener("animationend", () => ov.remove());
@@ -697,13 +752,13 @@ function showPromo(from, to, anim) {
   const color = chess.turn();
   const [x, y] = xy(to);
   promoEl.innerHTML = "";
-  for (const t of [4, 1, 3, 2]) {            // queen, knight, rook, bishop (chess.com order)
+  for (const t of [4, 1, 3, 2]) {
     const d = document.createElement("div");
     d.style.backgroundImage = imgFor(color, t);
     d.onpointerdown = e => { e.stopPropagation(); hidePromo(); play(from, to, t, anim); };
     promoEl.appendChild(d);
   }
-  const cancel = document.createElement("div");          // half-height cancel section
+  const cancel = document.createElement("div");
   cancel.className = "cancel";
   cancel.innerHTML = '<svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
   cancel.onpointerdown = e => { e.stopPropagation(); hidePromo(); render(); };
@@ -712,7 +767,7 @@ function showPromo(from, to, anim) {
   clearTimeout(hidePromo.t);
   promoEl.style.display = "flex";
   promoEl.classList.remove("open", "closing", "top");
-  void promoEl.offsetWidth;                                  // restart the open animation
+  void promoEl.offsetWidth;
   promoEl.classList.add("open");
   if (fromTop) promoEl.classList.add("top");
   promoEl.style.flexDirection = fromTop ? "column" : "column-reverse";
@@ -721,13 +776,12 @@ function showPromo(from, to, anim) {
   promoEl.style.bottom = fromTop ? "auto" : "0";
 }
 
-// ---- pointer handling: click-to-move + drag + right-click marks ----
 boardEl.addEventListener("pointerdown", e => {
   if (e.button === 2) { rightFrom = squareAt(e); boardEl.setPointerCapture(e.pointerId); return; }
-  if (marks.size || arrows.size) { marks.clear(); arrows.clear(); drawMarks(); }   // left click clears marks
+  if (marks.size || arrows.size) { marks.clear(); arrows.clear(); drawMarks(); }
   if (pendingPromo) { hidePromo(); render(); return; }
   const sq = squareAt(e); if (!sq) return;
-  if (sel && sel !== sq && tryMove(sel, sq, true)) return;   // click-move: animate
+  if (sel && sel !== sq && tryMove(sel, sq, true)) return;
   const p = chess.pieceAt(sq);
   if (p && p.color === chess.turn() && !chess.isGameOver()) {
     const reclick = sel === sq;
@@ -738,7 +792,7 @@ boardEl.addEventListener("pointerdown", e => {
     boardEl.setPointerCapture(e.pointerId);
     follow(e);
   } else {
-    if (sel && sel !== sq && chess.inCheck() && !chess.isGameOver()) flashCheck();   // illegal click-move while in check
+    if (sel && sel !== sq && chess.inCheck() && !chess.isGameOver()) flashCheck();
     select(null);
   }
 });
@@ -767,15 +821,14 @@ boardEl.addEventListener("pointerup", e => {
   hoverEl?.classList.remove("hover"); hoverEl = null;
   boardEl.classList.remove("grab");
   const sq = squareAt(e), d = drag; drag = null;
-  if (sq && sq !== d.from && tryMove(d.from, sq, false)) return;   // drag-drop: no animation
-  if (sq === d.from && d.reclick && !d.moved) { select(null); return; }  // second click deselects
-  render();                                                              // snap back
-  if (sq && sq !== d.from && chess.inCheck()) flashCheck();               // illegal drop while in check
+  if (sq && sq !== d.from && tryMove(d.from, sq, false)) return;
+  if (sq === d.from && d.reclick && !d.moved) { select(null); return; }
+  render();
+  if (sq && sq !== d.from && chess.inCheck()) flashCheck();
 });
 
 boardEl.addEventListener("contextmenu", e => e.preventDefault());
 
-// ---- side panel ----
 function updatePanel() {
   const side = chess.turn() === 0 ? "White" : "Black", other = side === "White" ? "Black" : "White";
   let s = `${side} to move`;
@@ -806,8 +859,11 @@ document.getElementById("new").onclick = () => { chess.reset(); last = null; end
 
 engineSel.addEventListener("change", e => loadEngine(e.target.value));
 
+// Boot
+refreshEngineOptions();
 render();
-loadEngine(engineSel.value);        // defaults to "lite"
+loadEngine(engineSel.value);
 </script>
 </body>
 </html>
+
