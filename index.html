@@ -22,23 +22,36 @@
   .layer { position:absolute; inset:0; }
 
   #boardArea { gap:10px; }                                   /* chess.com: 1rem gap */
-  #evalWrap { position:relative; flex:0 0 20px; }            /* 2rem on small screens */
-  @media (min-width:60em) { #evalWrap { flex-basis:30px; } } /* 3rem on desktop */
-  .evaluation-bar-bar { position:absolute; inset:0; border-radius:3px; overflow:hidden; background:#403d39; }
-  .evaluation-bar-fill { position:absolute; inset:0; overflow:hidden; }
-  .evaluation-bar-color { position:absolute; inset:0; }
-  .evaluation-bar-black { background:#403d39; }
-  .evaluation-bar-white { background:#fff; transform:translate3d(0,50%,0);
-                          transition:transform .45s cubic-bezier(.2,.7,.3,1); }
-  .evaluation-bar-score, .evaluation-bar-scoreAbbreviated {
-    position:absolute; left:0; right:0; z-index:2; text-align:center; pointer-events:none;
-    font:700 10px/1 var(--font); padding:5px 0; white-space:nowrap; }
-  .evaluation-bar-scoreAbbreviated { display:none; }
-  .evaluation-bar-dark  { color:#403d39; }
-  .evaluation-bar-light { color:#fff; }
-  @media (max-width:59.999em) {
-    .evaluation-bar-score { display:none; }
-    .evaluation-bar-scoreAbbreviated { display:block; } }
+  #evalWrap { --evalWidth:20px; position:relative; flex:0 0 var(--evalWidth); }   /* 2rem; 3rem on desktop */
+  @media (min-width:60em) { #evalWrap { --evalWidth:30px; } }
+  /* rules below follow chess.com's evaluation-bar stylesheet (rem = 10px there) */
+  .evaluation-bar-bar { border-radius:2px; height:100%; position:relative; isolation:isolate; width:var(--evalWidth); }
+  .evaluation-bar-bar.evaluation-bar-flipped { transform:rotate(180deg); }
+  .evaluation-bar-flipped .evaluation-bar-scoreAbbreviated { transform:rotate(180deg); }
+  .evaluation-bar-flipped .evaluation-bar-score { --flipTransform:rotate(180deg); }
+  .evaluation-bar-fill { background:rgba(255,255,255,.05); border-radius:2px; height:100%; overflow:hidden;
+                         position:relative; width:100%; z-index:-1; }
+  .evaluation-bar-color { bottom:0; height:100%; left:0; position:absolute; width:100%; transition:transform 1s ease-in; }
+  .evaluation-bar-white { background:#fff; z-index:2; }
+  .evaluation-bar-black { background:#403d39; z-index:1; }
+  .evaluation-bar-draw  { background:#777574; z-index:0; }
+  .evaluation-bar-score { display:none; font-size:12px; font-weight:600; padding:4px 2px; position:absolute;
+                          text-align:center; width:100%; z-index:2; margin-left:4px; }
+  .evaluation-bar-score.evaluation-bar-dark  { bottom:0; color:#403d39; }
+  .evaluation-bar-score.evaluation-bar-light { color:#fff; top:0; }
+  .evaluation-bar-score.evaluation-bar-draw  { color:#fff; }
+  .evaluation-bar-bar:hover .evaluation-bar-score {
+    border-radius:3px; bottom:auto; display:block; font-weight:700; padding:1px 4px; position:absolute;
+    text-align:center; top:50%; width:45px; z-index:2;
+    transform:translate(calc(var(--evalWidth) / 2 - 50%), -50%) var(--flipTransform, rotate(0deg)); }
+  .evaluation-bar-bar:hover .evaluation-bar-score.evaluation-bar-dark  { background:#fff; color:#403d39; }
+  .evaluation-bar-bar:hover .evaluation-bar-score.evaluation-bar-light { background:#403d39; color:#fff; }
+  .evaluation-bar-bar:hover .evaluation-bar-score-long { white-space:nowrap; width:auto; }
+  .evaluation-bar-scoreAbbreviated { display:block; font-size:10px; font-weight:600; padding:4px 0; position:absolute;
+                                     text-align:center; white-space:pre; width:100%; z-index:2; }
+  .evaluation-bar-scoreAbbreviated.evaluation-bar-dark  { bottom:0; color:#403d39; }
+  .evaluation-bar-scoreAbbreviated.evaluation-bar-light { color:#fff; top:0; }
+  .evaluation-bar-scoreAbbreviated.evaluation-bar-draw  { background:transparent; bottom:0; color:#403d39; }
 
   .sq { position:absolute; top:0; left:0; width:12.5%; height:12.5%; }
   .sq.last, .sq.sel { background:rgba(255,255,51,.5); }
@@ -135,6 +148,10 @@
   button.primary { background:var(--green); box-shadow:0 4px 0 #45753c; }
   button:hover { filter:brightness(1.1); }
 
+  #soundRow { margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08); }
+  #soundRow label { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); cursor:pointer; }
+  #soundRow input { accent-color:var(--green); width:14px; height:14px; }
+
   #engineBox { margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);
                display:flex; flex-direction:column; gap:6px; }
   #engineBox label { font-weight:700; color:var(--muted); text-transform:uppercase;
@@ -153,11 +170,12 @@
 <body>
 <div id="boardArea">
   <div id="evalWrap">
-    <div class="evaluation-bar-bar">
+    <div class="evaluation-bar-bar" id="evalBar">
       <span id="evalScoreShort" class="evaluation-bar-scoreAbbreviated evaluation-bar-dark">0.0</span>
       <span id="evalScore" class="evaluation-bar-score evaluation-bar-dark">0.00</span>
       <div class="evaluation-bar-fill">
-        <div class="evaluation-bar-color evaluation-bar-black"></div>
+        <div class="evaluation-bar-color evaluation-bar-draw"></div>
+        <div class="evaluation-bar-color evaluation-bar-black" id="evalBlack"></div>
         <div class="evaluation-bar-color evaluation-bar-white" id="evalWhite"></div>
       </div>
     </div>
@@ -177,6 +195,9 @@
     <button id="undo">Undo</button>
     <button id="flip">Flip</button>
     <button id="new" class="primary">New game</button>
+  </div>
+  <div id="soundRow">
+    <label><input type="checkbox" id="soundToggle" checked> Sounds</label>
   </div>
   <div id="engineBox">
     <label for="engineSel">Engine</label>
@@ -258,6 +279,80 @@ function canUseThreaded() {
 function dlog(tag, text) {
   console.log(`[${(performance.now() / 1000).toFixed(2)}] [${tag}] ${text}`);
 }
+
+// ── sounds (chess.com defaults) ─────────────────────────────────────────────
+// Same-device hot-seat chess: both players hear moveSelf. The moveOpponent
+// URL is left here (commented) so it's easy to add later if you introduce
+// online multiplayer or bots — uncomment it, and inside playMoveSound
+// swap `playSound("moveSelf")` for a turn check that picks between the two.
+const SOUNDS = {
+  moveSelf:  "https://www.chess.com/sounds/_MP3_/default/move-self.mp3",
+  // moveOpponent: "https://www.chess.com/sounds/_MP3_/default/move-opponent.mp3",
+  capture:   "https://www.chess.com/sounds/_MP3_/default/capture.mp3",
+  castle:    "https://www.chess.com/sounds/_MP3_/default/castle.mp3",
+  moveCheck: "https://www.chess.com/sounds/_MP3_/default/move-check.mp3",
+  promote:   "https://www.chess.com/sounds/_MP3_/default/promote.mp3",
+  gameEnd:   "https://www.chess.com/sounds/_MP3_/default/game-end.mp3",
+  illegal:   "https://www.chess.com/sounds/_MP3_/default/illegal.mp3",
+};
+
+const audioPools = {};
+const audioIdx = {};
+for (const [k, url] of Object.entries(SOUNDS)) {
+  audioPools[k] = [];
+  audioIdx[k] = 0;
+  for (let i = 0; i < 2; i++) {
+    const a = new Audio(url);
+    a.preload = "auto";
+    a.addEventListener("error", () => dlog("sound", `failed to load ${k} (${url})`));
+    audioPools[k].push(a);
+  }
+}
+
+let soundsUnlocked = false;
+function unlockSounds() {
+  if (soundsUnlocked) return;
+  soundsUnlocked = true;
+  for (const pool of Object.values(audioPools)) {
+    const a = pool[0];
+    a.muted = true;
+    const p = a.play();
+    if (p && p.then) {
+      p.then(() => { a.pause(); a.currentTime = 0; a.muted = false; })
+       .catch(() => { a.muted = false; });
+    } else {
+      a.muted = false;
+    }
+  }
+}
+
+function playSound(name) {
+  const toggle = document.getElementById("soundToggle");
+  if (toggle && !toggle.checked) return;
+  if (!soundsUnlocked) return;
+  const pool = audioPools[name];
+  if (!pool) return;
+  const i = audioIdx[name] = (audioIdx[name] + 1) % pool.length;
+  const a = pool[i];
+  try { a.currentTime = 0; a.play().catch(() => {}); } catch {}
+}
+
+// Fired after chess.move() — picks the right sound for the event.
+// Priority: game over > check > castle > promotion > capture > plain move.
+function playMoveSound(m, promotion) {
+  if (chess.isGameOver()) {
+    if (chess.isCheckmate()) playSound("moveCheck");
+    setTimeout(() => playSound("gameEnd"), chess.isCheckmate() ? 500 : 0);
+    return;
+  }
+  if (chess.inCheck()) { playSound("moveCheck"); return; }
+  if (m.kind === 3) { playSound("castle"); return; }
+  if (promotion !== undefined) { playSound("promote"); return; }
+  if (m.captured !== undefined) { playSound("capture"); return; }
+  // Hot-seat: both players are on this device, so both hear move-self.
+  playSound("moveSelf");
+}
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 const fmtMB = b => (b / (1024 * 1024)).toFixed(b < 10 * 1024 * 1024 ? 2 : 1) + " MB";
 
@@ -393,6 +488,8 @@ class StockfishEngine {
 const evalWhiteEl = document.getElementById("evalWhite");
 const evalScoreEl = document.getElementById("evalScore");
 const evalShortEl = document.getElementById("evalScoreShort");
+const evalBlackEl = document.getElementById("evalBlack");
+const evalBarEl   = document.getElementById("evalBar");
 const engineSel   = document.getElementById("engineSel");
 
 let engine = null;
@@ -413,21 +510,21 @@ function shortText(t) {                      // "+0.24" -> "0.2", "-1.37" -> "-1
   return (n < 0 && a !== "0.0" ? "-" : "") + a;
 }
 
-let lastBar = [50, "0.00"];
-function setBar(pct, text) { lastBar = [Math.max(0, Math.min(100, pct)), text]; applyBar(); }
+let lastBar = [50, "0.00", ""];
+function setBar(pct, text, kind = "") { lastBar = [Math.max(0, Math.min(100, pct)), text, kind]; applyBar(); }
 
-function applyBar() {                         // also re-run on flip
-  const [pct, text] = lastBar, whiteLeads = pct >= 50, black = 100 - pct;
-  evalWhiteEl.style.transform = `translate3d(0, ${flipped ? -black : black}%, 0)`;
+function applyBar() {                         // mirrors chess.com: white layer slides, flipping rotates the whole bar
+  const [pct, text, kind] = lastBar, draw = kind === "draw", whiteLeads = pct >= 50;
+  evalWhiteEl.style.transform = `translate3d(0, ${draw ? 100 : 100 - pct}%, 0)`;
+  evalBlackEl.style.transform = `translate3d(0, ${draw ? 100 : 0}%, 0)`;
+  evalBarEl.classList.toggle("evaluation-bar-flipped", flipped);
   evalScoreEl.textContent = text;
   evalShortEl.textContent = shortText(text);
-  const atTop = whiteLeads === flipped;       // label sits at the leading side's end of the bar
   for (const el of [evalScoreEl, evalShortEl]) {
-    el.style.top = atTop ? "0" : "auto";
-    el.style.bottom = atTop ? "auto" : "0";
-    el.classList.toggle("evaluation-bar-dark", whiteLeads);
-    el.classList.toggle("evaluation-bar-light", !whiteLeads);
+    el.classList.remove("evaluation-bar-dark", "evaluation-bar-light", "evaluation-bar-draw");
+    el.classList.add(draw ? "evaluation-bar-draw" : whiteLeads ? "evaluation-bar-dark" : "evaluation-bar-light");
   }
+  evalScoreEl.classList.toggle("evaluation-bar-score-long", text.length > 5);
 }
 
 function terminalBar() {
@@ -436,7 +533,7 @@ function terminalBar() {
     setBar(whiteWins ? 100 : 0, whiteWins ? "1-0" : "0-1");
     return true;
   }
-  if (chess.isGameOver()) { setBar(50, "½-½"); return true; }
+  if (chess.isGameOver()) { setBar(50, "½-½", "draw"); return true; }
   return false;
 }
 
@@ -566,7 +663,7 @@ async function loadEngine(kind) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Chess game (unchanged)
+// Chess game
 // ─────────────────────────────────────────────────────────────────────────────
 const IMG = "./pieces/neo/";
 const TYPES = "pnbrqk";
@@ -720,6 +817,7 @@ function play(from, to, promotion, anim = false) {
   }
   chess.move(promotion === undefined ? { from, to } : { from, to, promotion });
   last = { from, to };
+  playMoveSound(m, promotion);
   select(null);
   requestEval();
   if (!anim) return;
@@ -801,6 +899,12 @@ function showPromo(from, to, anim) {
   promoEl.style.bottom = fromTop ? "auto" : "0";
 }
 
+// Unlock audio on the very first pointerdown anywhere, in capture phase so
+// it runs before the board's own handler and the move sound can fire on
+// the same tap.
+document.addEventListener("pointerdown", unlockSounds, { once: true, capture: true });
+document.addEventListener("touchstart", unlockSounds, { once: true, capture: true });
+
 boardEl.addEventListener("pointerdown", e => {
   if (e.button === 2) { rightFrom = squareAt(e); boardEl.setPointerCapture(e.pointerId); return; }
   if (marks.size || arrows.size) { marks.clear(); arrows.clear(); drawMarks(); }
@@ -848,6 +952,7 @@ boardEl.addEventListener("pointerup", e => {
   const sq = squareAt(e), d = drag; drag = null;
   if (sq && sq !== d.from && tryMove(d.from, sq, false)) return;
   if (sq === d.from && d.reclick && !d.moved) { select(null); return; }
+  if (sq && sq !== d.from) playSound("illegal");
   render();
   if (sq && sq !== d.from && chess.inCheck()) flashCheck();
 });
