@@ -738,8 +738,7 @@ function drawCoords() {
   svgEl.innerHTML = svg;
 }
 
-function render() {
-  drawCoords();
+function renderPieces() {
   pcLayer.innerHTML = "";
   for (const row of chess.board()) for (const cell of row) {
     if (!cell) continue;
@@ -749,6 +748,10 @@ function render() {
     place(p, cell.square); pcLayer.appendChild(p);
   }
   if (chess.isGameOver()) addBadges();
+}
+
+function renderSquares() {
+  drawCoords();
   const checkSq = chess.inCheck() && !chess.isCheckmate() ? chess.findPiece({ color: chess.turn(), type: 5 })[0] : null;
   for (const [sq, el] of Object.entries(sqEls)) {
     place(el, sq);
@@ -763,6 +766,11 @@ function render() {
   }
   drawMarks();
   updatePanel();
+}
+
+function render() {
+  renderPieces();
+  renderSquares();
 }
 
 function drawMarks() {
