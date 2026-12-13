@@ -985,12 +985,22 @@ boardEl.addEventListener("pointerup", e => {
   hoverEl?.classList.remove("hover"); hoverEl = null;
   boardEl.classList.remove("grab");
   const sq = squareAt(e), d = drag; drag = null;
+
+  // Legal move: play() rebuilds the piece layer, so nothing else to do.
   if (sq && sq !== d.from && tryMove(d.from, sq, false)) return;
+
+  // Otherwise snap the dragged piece back to its grid position.
+  if (d.el) {
+    d.el.classList.remove("drag");
+    place(d.el, d.from);
+  }
+
   if (sq === d.from && d.reclick && !d.moved) { select(null); return; }
   if (sq && sq !== d.from) playSound("illegal");
   renderSquares();
   if (sq && sq !== d.from && chess.inCheck()) flashCheck();
 });
+
 
 boardEl.addEventListener("contextmenu", e => e.preventDefault());
 
