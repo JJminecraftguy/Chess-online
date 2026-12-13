@@ -547,6 +547,7 @@ async function loadEngine(kind) {
   engineSearching = false;
   engineSearchTurn = 0;
   pendingEval = null;
+  handshakeSent = false;
   setBar(50, "…");
 
   engineLabel = cfg.label;
