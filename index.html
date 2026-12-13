@@ -19,7 +19,7 @@
 
   /* 1. board background */
   #board { position:relative; flex:1 1 0; min-width:0; aspect-ratio:1;
-           background:url("https://raw.githubusercontent.com/GiorgioMegrelli/chess.com-boards-and-pieces/master/boards/green.png") center/100% 100%;
+           background:url("./boards/green.png") center/100% 100%;
            container-type:inline-size; touch-action:none; user-select:none; border-radius:3px; -webkit-user-select:none; }
   .layer { position:absolute; inset:0; }
 
@@ -476,7 +476,7 @@ async function loadEngine(kind) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Chess game
 // ─────────────────────────────────────────────────────────────────────────────
-const IMG = "https://raw.githubusercontent.com/GiorgioMegrelli/chess.com-boards-and-pieces/master/pieces/neo/";
+const IMG = "./pieces/neo/";
 const TYPES = "pnbrqk";                      // PieceType: Pawn=0 … King=5
 const FILES = "abcdefgh";
 const chess = Chess.createSync();
