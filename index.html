@@ -628,7 +628,9 @@ function refreshEngineOptions() {
     const base = `${cfg.label} (${cfg.size})`;
     if (cfg.needsCOI && !coi) {
       opt.disabled = true;
-      const why = IS_WEBKIT ? "not supported on WebKit" : "needs cross-origin isolation";
+      const why = typeof SharedArrayBuffer === "undefined"
+        ? "SharedArrayBuffer unavailable"
+        : "needs cross-origin isolation (COOP/COEP)";
       opt.textContent = `${base} — ${why}`;
     } else {
       opt.disabled = false;
