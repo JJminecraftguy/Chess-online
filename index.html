@@ -834,7 +834,7 @@ function select(sq) {
   sel = sq;
   targets = new Map();
   if (sq) for (const m of chess.moves({ verbose: true, square: sq })) targets.set(m.to, m);
-  render();
+  renderSquares();
 }
 
 function tryMove(from, to, anim = false) {
@@ -855,6 +855,7 @@ function play(from, to, promotion, anim = false) {
   chess.move(promotion === undefined ? { from, to } : { from, to, promotion });
   last = { from, to };
   playMoveSound(m, promotion);
+  renderPieces();
   select(null);
   requestEval();
   if (!anim) return;
