@@ -21,10 +21,9 @@
            container-type:inline-size; touch-action:none; user-select:none; border-radius:3px; -webkit-user-select:none; }
   .layer { position:absolute; inset:0; }
 
-  #boardArea { gap:10px; }                                   /* chess.com: 1rem gap */
-  #evalWrap { --evalWidth:20px; position:relative; flex:0 0 var(--evalWidth); }   /* 2rem; 3rem on desktop */
+  #boardArea { gap:10px; }
+  #evalWrap { --evalWidth:20px; position:relative; flex:0 0 var(--evalWidth); }
   @media (min-width:60em) { #evalWrap { --evalWidth:30px; } }
-  /* rules below follow chess.com's evaluation-bar stylesheet (rem = 10px there) */
   .evaluation-bar-bar { border-radius:2px; height:100%; position:relative; isolation:isolate; width:var(--evalWidth); }
   .evaluation-bar-bar.evaluation-bar-flipped { transform:rotate(180deg); }
   .evaluation-bar-flipped .evaluation-bar-scoreAbbreviated { transform:rotate(180deg); }
@@ -148,9 +147,10 @@
   button.primary { background:var(--green); box-shadow:0 4px 0 #45753c; }
   button:hover { filter:brightness(1.1); }
 
-  #soundRow { margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08); }
-  #soundRow label { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); cursor:pointer; }
-  #soundRow input { accent-color:var(--green); width:14px; height:14px; }
+  #prefs { margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08);
+           display:flex; flex-direction:column; gap:6px; }
+  #prefs label { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); cursor:pointer; }
+  #prefs input { accent-color:var(--green); width:14px; height:14px; }
 
   #engineBox { margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);
                display:flex; flex-direction:column; gap:6px; }
@@ -196,9 +196,13 @@
     <button id="flip">Flip</button>
     <button id="new" class="primary">New game</button>
   </div>
-  <div id="soundRow">
-    <label><input type="checkbox" id="soundToggle" checked> Sounds</label>
+
+  <div id="prefs">
+    <label><input type="checkbox" id="prefSound" checked> Sounds</label>
+    <label><input type="checkbox" id="prefCoords" checked> Show board coordinates</label>
+    <label><input type="checkbox" id="prefLegal" checked> Show legal moves</label>
   </div>
+
   <div id="engineBox">
     <label for="engineSel">Engine</label>
     <select id="engineSel">
@@ -234,7 +238,6 @@
 <script type="module">
 import { Chess } from "./ultrachess.js";
 
-// Engine files are expected next to the HTML in ./stockfish-lite/ and ./stockfish-full/.
 const ENGINES = {
   "lite-single": {
     label: "Lite — single-threaded",
@@ -266,7 +269,6 @@ const ENGINES = {
   },
 };
 
-// ── environment capabilities ────────────────────────────────────────────────
 const IS_WEBKIT = !!globalThis.IS_WEBKIT;
 
 function canUseThreaded() {
@@ -275,16 +277,47 @@ function canUseThreaded() {
   return typeof crossOriginIsolated !== "undefined" && crossOriginIsolated === true;
 }
 
-// ── console-only logging (the on-page log box was removed) ─────────────────
+// ── console logging ────────────────────────────────────────────────────────
 function dlog(tag, text) {
   console.log(`[${(performance.now() / 1000).toFixed(2)}] [${tag}] ${text}`);
 }
 
-// ── sounds (chess.com defaults) ─────────────────────────────────────────────
-// Same-device hot-seat chess: both players hear moveSelf. The moveOpponent
-// URL is left here (commented) so it's easy to add later if you introduce
-// online multiplayer or bots — uncomment it, and inside playMoveSound
-// swap `playSound("moveSelf")` for a turn check that picks between the two.
+// ── cookie helpers ─────────────────────────────────────────────────────────
+function setCookie(name, value, days = 365) {
+  const expires = new Date(Date.now() + days * 864e5).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+}
+function getCookie(name) {
+  const m = document.cookie.match(new RegExp("(?:^|; )" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)"));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+// ── preferences (persisted via cookies) ───────────────────────────────────
+let SHOW_COORDS = getCookie("pref_coords") !== "0";   // default true
+let SHOW_LEGAL  = getCookie("pref_legal")  !== "0";   // default true
+
+const prefsSoundEl  = document.getElementById("prefSound");
+const prefsCoordsEl = document.getElementById("prefCoords");
+const prefsLegalEl  = document.getElementById("prefLegal");
+const soundToggle   = prefsSoundEl;                     // alias kept for playSound()
+
+prefsSoundEl.checked  = getCookie("pref_sound")  !== "0";
+prefsCoordsEl.checked = SHOW_COORDS;
+prefsLegalEl.checked  = SHOW_LEGAL;
+
+prefsSoundEl.addEventListener("change",  () => setCookie("pref_sound",  prefsSoundEl.checked  ? "1" : "0"));
+prefsCoordsEl.addEventListener("change", () => {
+  SHOW_COORDS = prefsCoordsEl.checked;
+  setCookie("pref_coords", SHOW_COORDS ? "1" : "0");
+  drawCoords();
+});
+prefsLegalEl.addEventListener("change", () => {
+  SHOW_LEGAL = prefsLegalEl.checked;
+  setCookie("pref_legal", SHOW_LEGAL ? "1" : "0");
+  render();
+});
+
+// ── sounds ─────────────────────────────────────────────────────────────────
 const SOUNDS = {
   moveSelf:  "https://www.chess.com/sounds/_MP3_/default/move-self.mp3",
   // moveOpponent: "https://www.chess.com/sounds/_MP3_/default/move-opponent.mp3",
@@ -327,8 +360,7 @@ function unlockSounds() {
 }
 
 function playSound(name) {
-  const toggle = document.getElementById("soundToggle");
-  if (toggle && !toggle.checked) return;
+  if (!soundToggle.checked) return;
   if (!soundsUnlocked) return;
   const pool = audioPools[name];
   if (!pool) return;
@@ -337,8 +369,6 @@ function playSound(name) {
   try { a.currentTime = 0; a.play().catch(() => {}); } catch {}
 }
 
-// Fired after chess.move() — picks the right sound for the event.
-// Priority: game over > check > castle > promotion > capture > plain move.
 function playMoveSound(m, promotion) {
   if (chess.isGameOver()) {
     if (chess.isCheckmate()) playSound("moveCheck");
@@ -349,7 +379,6 @@ function playMoveSound(m, promotion) {
   if (m.kind === 3) { playSound("castle"); return; }
   if (promotion !== undefined) { playSound("promote"); return; }
   if (m.captured !== undefined) { playSound("capture"); return; }
-  // Hot-seat: both players are on this device, so both hear move-self.
   playSound("moveSelf");
 }
 
@@ -406,9 +435,6 @@ class StockfishEngine {
     }
 
     try {
-      // Pre-fetch each file with progress so the bar reflects real network
-      // cost. The worker itself will re-fetch from the HTTP cache, which is
-      // instant once we've warmed it here.
       let bytes = 0;
       for (const f of this.files) {
         dlog("dl", `preloading ${f.name} from ${f.url}`);
@@ -427,9 +453,6 @@ class StockfishEngine {
         pct: 100,
       });
 
-      // Load the glue file directly as the worker — the nmrugg build is
-      // designed to be run as a worker, so message dispatch is wired
-      // synchronously during script evaluation, not after async wasm init.
       const jsFile = this.files.find(f => f.name.endsWith(".js"));
       if (!jsFile) throw new Error("No .js file in engine bundle");
       const workerUrl = jsFile.url;
@@ -500,11 +523,10 @@ let engineLabel = "";
 let pendingEval = null;
 let loadToken = 0;
 
-// curve calibrated to chess.com's bar: +0.24 puts white at 52.7%
 const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.0045 * Math.max(-2000, Math.min(2000, cp)))) - 1);
 const fmtCp  = cp => cp === 0 ? "0.00" : (cp > 0 ? "+" : "-") + (Math.abs(cp) / 100).toFixed(2);
 
-function shortText(t) {                      // "+0.24" -> "0.2", "-1.37" -> "-1.4"; mates/results unchanged
+function shortText(t) {
   if (!/^[+-]?\d+\.\d\d$/.test(t)) return t;
   const n = parseFloat(t), a = Math.abs(n).toFixed(1);
   return (n < 0 && a !== "0.0" ? "-" : "") + a;
@@ -513,7 +535,7 @@ function shortText(t) {                      // "+0.24" -> "0.2", "-1.37" -> "-1
 let lastBar = [50, "0.00", ""];
 function setBar(pct, text, kind = "") { lastBar = [Math.max(0, Math.min(100, pct)), text, kind]; applyBar(); }
 
-function applyBar() {                         // mirrors chess.com: white layer slides, flipping rotates the whole bar
+function applyBar() {
   const [pct, text, kind] = lastBar, draw = kind === "draw", whiteLeads = pct >= 50;
   evalWhiteEl.style.transform = `translate3d(0, ${draw ? 100 : 100 - pct}%, 0)`;
   evalBlackEl.style.transform = `translate3d(0, ${draw ? 100 : 0}%, 0)`;
@@ -585,7 +607,7 @@ function handleLine(line) {
   if (!line.startsWith("info") || !line.includes(" score ")) return;
 
   const dm = /\bdepth (\d+)/.exec(line);
-  if (dm && +dm[1] < 6) return;               // depth-1/2 scores swing wildly
+  if (dm && +dm[1] < 6) return;
   const m = /\bscore (cp|mate) (-?\d+)/.exec(line);
   if (!m) return;
 
@@ -699,6 +721,8 @@ function squareAt(e) {
 }
 
 function drawCoords() {
+  const svgEl = document.getElementById("coords");
+  if (!SHOW_COORDS) { svgEl.innerHTML = ""; return; }
   const isDark = (f, r) => (f + r) % 2 === 0;
   const fill = dark => dark ? "var(--light)" : "var(--dark)";
   let svg = "";
@@ -708,7 +732,7 @@ function drawCoords() {
     const file = flipped ? 7 - i : i, bottomRank = flipped ? 7 : 0;
     svg += `<text x="${10 + i * 12.5}" y="99" fill="${fill(isDark(file, bottomRank))}">${FILES[file]}</text>`;
   }
-  document.getElementById("coords").innerHTML = svg;
+  svgEl.innerHTML = svg;
 }
 
 function render() {
@@ -729,8 +753,10 @@ function render() {
     if (last && (sq === last.from || sq === last.to)) el.classList.add("last");
     if (sq === sel) el.classList.add("sel");
     if (sq === checkSq) el.classList.add("check");
-    const t = targets.get(sq);
-    if (t) el.classList.add(t.captured !== undefined ? "cap" : "hint");
+    if (SHOW_LEGAL) {
+      const t = targets.get(sq);
+      if (t) el.classList.add(t.captured !== undefined ? "cap" : "hint");
+    }
   }
   drawMarks();
   updatePanel();
@@ -899,9 +925,6 @@ function showPromo(from, to, anim) {
   promoEl.style.bottom = fromTop ? "auto" : "0";
 }
 
-// Unlock audio on the very first pointerdown anywhere, in capture phase so
-// it runs before the board's own handler and the move sound can fire on
-// the same tap.
 document.addEventListener("pointerdown", unlockSounds, { once: true, capture: true });
 document.addEventListener("touchstart", unlockSounds, { once: true, capture: true });
 
@@ -987,7 +1010,10 @@ document.getElementById("undo").onclick = () => {
 document.getElementById("flip").onclick = () => { flipped = !flipped; render(); applyBar(); };
 document.getElementById("new").onclick = () => { chess.reset(); last = null; endAnimated = false; select(null); requestEval(); };
 
-engineSel.addEventListener("change", e => loadEngine(e.target.value));
+engineSel.addEventListener("change", e => {
+  setCookie("pref_engine", e.target.value);
+  loadEngine(e.target.value);
+});
 
 // ── boot ────────────────────────────────────────────────────────────────────
 dlog("env", "UA: " + navigator.userAgent);
@@ -997,6 +1023,14 @@ dlog("env", "SharedArrayBuffer: " + (typeof SharedArrayBuffer !== "undefined" ? 
 dlog("env", "canUseThreaded: " + canUseThreaded());
 
 refreshEngineOptions();
+
+// Restore saved engine selection
+const savedEngine = getCookie("pref_engine");
+if (savedEngine && ENGINES[savedEngine]) {
+  const opt = [...engineSel.options].find(o => o.value === savedEngine);
+  if (opt && !opt.disabled) engineSel.value = savedEngine;
+}
+
 render();
 loadEngine(engineSel.value);
 </script>
