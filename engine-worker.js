@@ -1,36 +1,50 @@
-self.addEventListener("message", function boot(ev) {
+let booted = false;
+let readySignaled = false;
+
+function dbg(t) {
+  try { self.postMessage({ type: "debug", text: "worker: " + t }); } catch (e) {}
+}
+
+function signalReady(reason) {
+  if (readySignaled) return;
+  readySignaled = true;
+  dbg("signaling __engine_ready__ (" + reason + ")");
+  self.postMessage("__engine_ready__");
+}
+
+self.addEventListener("message", function (ev) {
+  if (booted) return;
   const msg = ev.data;
   if (!msg || msg.type !== "boot") {
-    self.postMessage({ type: "debug", text: "worker: ignoring non-boot message: " + JSON.stringify(msg) });
+    dbg("ignoring pre-boot message: " + JSON.stringify(msg));
     return;
   }
-
-  self.postMessage({ type: "debug", text: "worker: received boot" });
+  booted = true;
+  dbg("received boot");
 
   self.Module = {
     locateFile(name) {
-      const found = Object.prototype.hasOwnProperty.call(msg.locate, name);
-      const r = found ? msg.locate[name] : name;
-      self.postMessage({ type: "debug", text: "worker: locateFile(" + name + ") → " + (found ? "blob URL" : "UNMAPPED → " + r) });
-      return r;
+      const hit = Object.prototype.hasOwnProperty.call(msg.locate, name);
+      dbg("locateFile(" + name + ") → " + (hit ? "blob URL" : "UNMAPPED → " + name));
+      return hit ? msg.locate[name] : name;
     },
     onRuntimeInitialized() {
-      self.postMessage({ type: "debug", text: "worker: onRuntimeInitialized fired" });
-      self.postMessage("__engine_ready__");
+      dbg("onRuntimeInitialized fired");
+      signalReady("onRuntimeInitialized");
     },
   };
 
-  self.postMessage({ type: "debug", text: "worker: calling importScripts (" + msg.jsUrl.slice(0, 40) + "…)" });
+  dbg("calling importScripts (" + msg.jsUrl.slice(0, 60) + "…)");
   try {
     importScripts(msg.jsUrl);
-    self.postMessage({ type: "debug", text: "worker: importScripts returned OK" });
+    dbg("importScripts returned OK");
   } catch (err) {
-    self.postMessage({ type: "debug", text: "worker: importScripts THREW: " + (err && err.message || err) });
-    self.postMessage({ type: "debug", text: "worker: stack: " + (err && err.stack || "") });
+    dbg("importScripts THREW: " + (err && err.message || err));
+    dbg("stack: " + (err && err.stack || "(none)"));
   }
 
   setTimeout(() => {
-    self.postMessage({ type: "debug", text: "worker: 1s fallback timer fired" });
-    self.postMessage("__engine_ready__");
+    dbg("1s fallback timer");
+    signalReady("fallback timer");
   }, 1000);
 });
