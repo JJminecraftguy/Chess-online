@@ -272,9 +272,9 @@ const ENGINES = {
 const IS_WEBKIT = !!globalThis.IS_WEBKIT;
 
 function canUseThreaded() {
-  if (IS_WEBKIT) return false;
-  if (typeof SharedArrayBuffer === "undefined") return false;
-  return typeof crossOriginIsolated !== "undefined" && crossOriginIsolated === true;
+  const isolated = typeof crossOriginIsolated !== "undefined" && crossOriginIsolated === true;
+  if (!isolated) return false;
+  return typeof SharedArrayBuffer !== "undefined";
 }
 
 // ── console logging ────────────────────────────────────────────────────────
