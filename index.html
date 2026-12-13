@@ -142,6 +142,20 @@
   #engineStatus.error { color:#f08a7a; }
   #engineBar { height:4px; background:#1c1b19; border-radius:99px; overflow:hidden; }
   #engineBarFill { height:100%; width:0; background:var(--green); transition:width .2s; }
+
+  /* debug console */
+  #debugBox { margin-top:12px; border-top:1px solid rgba(255,255,255,.08); padding-top:10px; }
+  #debugHead { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+  #debugHead span { flex:1; font-weight:700; color:var(--muted); text-transform:uppercase;
+                    letter-spacing:.5px; font-size:11px; }
+  #debugHead button { flex:0 0 auto; padding:4px 8px; font-size:11px; border-radius:4px; }
+  #debugLog { margin:0; max-height:320px; overflow:auto; background:#0f0e0d; color:#c9d1d9;
+              font:11px/1.35 ui-monospace, Consolas, monospace; padding:8px; border-radius:4px;
+              white-space:pre-wrap; word-break:break-word; -webkit-user-select:text; user-select:text; }
+  #debugLog .err { color:#f08a7a; }
+  #debugLog .ok  { color:#9bd46b; }
+  #debugLog .out { color:#8ab4f8; }
+  #debugLog .in  { color:#e3b341; }
 </style>
 </head>
 <body>
@@ -175,15 +189,17 @@
     </select>
     <div id="engineStatus">Loading engine…</div>
     <div id="engineBar"><div id="engineBarFill"></div></div>
+    <div id="debugBox">
+      <div id="debugHead">
+        <span>Engine log</span>
+        <button id="debugCopy" type="button">Copy</button>
+        <button id="debugClear" type="button">Clear</button>
+      </div>
+      <pre id="debugLog"></pre>
+    </div>
   </div>
 </aside>
 
-<!--
-  WebKit (every iOS browser including iPad Brave, plus macOS Safari) ignores
-  COOP/COEP headers injected by a service worker, so threaded WASM can never
-  work there.  That's why the coi-serviceworker loader is injected only on
-  non-WebKit browsers that aren't already cross-origin isolated.
--->
 <script>
 (function () {
   const ua = navigator.userAgent;
@@ -196,7 +212,6 @@
   if (globalThis.IS_WEBKIT) {
     console.info("COI service worker skipped: WebKit does not honor SW-injected isolation headers.");
   } else if (!alreadyIsolated) {
-    // First visit on Chromium/Firefox: register the SW, it will reload the page once.
     const s = document.createElement("script");
     s.src = "coi-serviceworker.js";
     s.onerror = () => console.warn("Could not load coi-serviceworker.js");
@@ -252,6 +267,48 @@ function canUseThreaded() {
   return typeof crossOriginIsolated !== "undefined" && crossOriginIsolated === true;
 }
 
+// ── on-page debug console ──────────────────────────────────────────────────
+const DEBUG = true;
+const debugLogEl = document.getElementById("debugLog");
+const debugLines = [];
+
+function dlog(tag, text, cls) {
+  if (!DEBUG) return;
+  const ts = (performance.now() / 1000).toFixed(2);
+  const line = `[${ts}] [${tag}] ${text}`;
+  debugLines.push({ line, cls });
+  if (debugLines.length > 800) debugLines.shift();
+  debugLogEl.innerHTML = debugLines
+    .map(l => l.cls ? `<span class="${l.cls}">${escapeHtml(l.line)}</span>` : escapeHtml(l.line))
+    .join("\n");
+  debugLogEl.scrollTop = debugLogEl.scrollHeight;
+  console.log(line);
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+document.getElementById("debugClear").onclick = () => {
+  debugLines.length = 0;
+  debugLogEl.textContent = "";
+};
+
+document.getElementById("debugCopy").onclick = async () => {
+  const text = debugLines.map(l => l.line).join("\n");
+  const btn = document.getElementById("debugCopy");
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch {}
+    ta.remove();
+  }
+  btn.textContent = "Copied";
+  setTimeout(() => btn.textContent = "Copy", 1200);
+};
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 const fmtMB = b => (b / (1024 * 1024)).toFixed(b < 10 * 1024 * 1024 ? 2 : 1) + " MB";
 
@@ -276,6 +333,7 @@ async function fetchBlobWithProgress(url, onProgress) {
   }
   const type = url.endsWith(".js") ? "text/javascript"
              : url.endsWith(".wasm") ? "application/wasm"
+             : url.endsWith(".data") ? "application/octet-stream"
              : "";
   return new Blob(chunks, type ? { type } : undefined);
 }
@@ -304,9 +362,8 @@ class StockfishEngine {
       this.onStatus({
         kind: "error",
         text: IS_WEBKIT
-          ? "Threaded engines cannot run on WebKit: iOS browsers (including Brave) and macOS Safari " +
-            "never honor service-worker-injected COOP/COEP, so SharedArrayBuffer is unavailable."
-          : "Threaded engines need cross-origin isolation (COOP/COEP). This page isn't isolated.",
+          ? "Threaded engines cannot run on WebKit. Use lite (single-threaded)."
+          : "Threaded engines need cross-origin isolation.",
       });
       return false;
     }
@@ -315,12 +372,14 @@ class StockfishEngine {
       let bytes = 0;
       const blobs = [];
       for (const f of this.files) {
+        dlog("dl", `fetching ${f.name} from ${f.url}`);
         this.onStatus({ kind: "info", text: `Downloading ${f.name}…`, pct: 0 });
         const blob = await fetchBlobWithProgress(f.url, (got, tot) => {
           const pct = tot ? (got / tot) * 100 : 0;
           const size = tot ? `${fmtMB(got)} / ${fmtMB(tot)}` : fmtMB(got);
           this.onStatus({ kind: "info", text: `Downloading ${f.name} — ${size}`, pct });
         });
+        dlog("dl", `${f.name}: got ${fmtMB(blob.size)} (type=${blob.type || "none"})`);
         blobs.push({ name: f.name, blob });
         bytes += blob.size;
       }
@@ -329,6 +388,7 @@ class StockfishEngine {
         text: `Downloaded all ${blobs.length} engine files (${fmtMB(bytes)}). Starting engine…`,
         pct: 100,
       });
+      dlog("dl", `all files fetched, total ${fmtMB(bytes)}`);
 
       const locate = {};
       for (const b of blobs) {
@@ -343,40 +403,65 @@ class StockfishEngine {
 
       if (IS_WEBKIT) {
         workerUrl = "./engine-worker.js";
+        dlog("boot", "WebKit → real worker file: " + workerUrl);
       } else {
         const boot = `
+          function dbg(t) { try { self.postMessage({type:"debug", text:"blob: " + t}); } catch(e) {} }
+          dbg("blob bootstrap executing");
           self.Module = {
             locateFile: function (name) {
               var m = ${JSON.stringify(locate)};
-              return Object.prototype.hasOwnProperty.call(m, name) ? m[name] : name;
+              var hit = Object.prototype.hasOwnProperty.call(m, name);
+              dbg("locateFile(" + name + ") → " + (hit ? "blob URL" : name));
+              return hit ? m[name] : name;
             },
             onRuntimeInitialized: function () {
+              dbg("onRuntimeInitialized fired");
               self.postMessage("__engine_ready__");
             }
           };
-          importScripts(${JSON.stringify(locate[jsEntry.name])});
+          try {
+            importScripts(${JSON.stringify(locate[jsEntry.name])});
+            dbg("importScripts OK");
+          } catch (err) {
+            dbg("importScripts THREW: " + (err && err.message || err));
+          }
+          setTimeout(function() {
+            dbg("1s fallback timer");
+            self.postMessage("__engine_ready__");
+          }, 1000);
         `;
         workerUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));
         this.blobUrls.push(workerUrl);
+        dlog("boot", "Chromium/Firefox → blob worker bootstrap");
       }
 
+      dlog("boot", "creating worker: " + (workerUrl.startsWith("blob:") ? "blob URL" : workerUrl));
       this.worker = new Worker(workerUrl);
 
       this.worker.onmessage = ev => {
         const d = ev.data;
+        if (d && typeof d === "object" && d.type === "debug") {
+          dlog("worker", d.text);
+          return;
+        }
         const text = typeof d === "string" ? d : (d && typeof d.data === "string" ? d.data : "");
         if (!text) return;
         for (const raw of text.split("\n")) {
           const t = raw.trim();
-          if (t) this.onLine(t);
+          if (t) { dlog("UCI←", t, "out"); this.onLine(t); }
         }
       };
-      this.worker.onerror = e => this.onStatus({
-        kind: "error",
-        text: "Engine worker error: " + (e.message || "unknown"),
-      });
+      this.worker.onerror = e => {
+        dlog("worker", "onerror: " + (e.message || "unknown"), "err");
+        this.onStatus({
+          kind: "error",
+          text: "Engine worker error: " + (e.message || "unknown"),
+        });
+      };
 
       if (IS_WEBKIT) {
+        dlog("boot", "posting boot message to worker");
         this.worker.postMessage({
           type: "boot",
           locate,
@@ -385,20 +470,24 @@ class StockfishEngine {
       }
 
       this.onStatus({ kind: "info", text: "Handshake (uci → isready)…" });
-      // NOTE: "uci" is no longer sent here. It goes out when __engine_ready__ arrives.
       return true;
 
     } catch (err) {
+      dlog("err", "start() failed: " + err.message, "err");
       this.onStatus({
         kind: "error",
-        text: `Engine failed to load: ${err.message}. Make sure the files are next to this page ` +
-              `(or set USE_REMOTE_ENGINE_URLS = true).`,
+        text: `Engine failed to load: ${err.message}`,
       });
       return false;
     }
   }
 
-  post(msg) { if (this.worker) this.worker.postMessage(msg); }
+  post(msg) {
+    if (!this.worker) { dlog("page→", "(worker gone) " + msg, "err"); return; }
+    const shown = typeof msg === "string" ? msg : JSON.stringify(msg);
+    dlog("page→", shown, "in");
+    this.worker.postMessage(msg);
+  }
 
   stop() {
     if (this.worker) { this.worker.terminate(); this.worker = null; }
@@ -419,6 +508,8 @@ let engineSearchTurn = 0;
 let engineLabel = "";
 let pendingEval = null;
 let loadToken = 0;
+let handshakeSent = false;
+let startupTimer = null;
 
 const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-2000, Math.min(2000, cp)))) - 1);
 const fmtCp  = cp => (cp >= 0 ? "+" : "-") + (Math.abs(cp) / 100).toFixed(2);
@@ -465,13 +556,16 @@ function requestEval() {
   startSearch(p);
 }
 
-let handshakeSent = false;
-
 function handleLine(line) {
   if (!engine) return;
 
   if (line === "__engine_ready__") {
-    if (!handshakeSent) { handshakeSent = true; engine.post("uci"); }
+    if (startupTimer) { clearTimeout(startupTimer); startupTimer = null; }
+    if (!handshakeSent) {
+      handshakeSent = true;
+      dlog("page", "engine ready → sending uci", "ok");
+      engine.post("uci");
+    }
     return;
   }
 
@@ -479,6 +573,7 @@ function handleLine(line) {
 
   if (line === "readyok") {
     engineReady = true;
+    dlog("page", "received readyok — engine usable", "ok");
     setEngineStatus({ kind: "ok", text: `Engine ready: ${engineLabel} — files downloaded.` });
     if (pendingEval) flushPending(); else requestEval();
     return;
@@ -519,7 +614,6 @@ function refreshEngineOptions() {
       opt.textContent = base;
     }
   }
-
   if (engineSel.selectedOptions[0]?.disabled) {
     engineSel.value = "lite-single";
   }
@@ -542,7 +636,9 @@ async function loadEngine(kind) {
 
   const myToken = ++loadToken;
 
+  dlog("load", `requested engine "${kind}"`);
   if (engine) { engine.stop(); engine = null; }
+  if (startupTimer) { clearTimeout(startupTimer); startupTimer = null; }
   engineReady = false;
   engineSearching = false;
   engineSearchTurn = 0;
@@ -564,9 +660,19 @@ async function loadEngine(kind) {
   const ok = await e.start();
   if (myToken !== loadToken) return;
   if (!ok && kind !== "lite-single") {
-    console.warn(`Engine "${kind}" failed to start; falling back to lite-single.`);
+    dlog("load", `engine "${kind}" failed; falling back to lite-single`, "err");
     engineSel.value = "lite-single";
     return loadEngine("lite-single");
+  }
+
+  if (ok) {
+    dlog("load", "worker created — waiting for __engine_ready__");
+    startupTimer = setTimeout(() => {
+      if (!handshakeSent) {
+        dlog("timeout", "no __engine_ready__ within 6s — see earlier log", "err");
+        setEngineStatus({ kind: "error", text: "Engine startup timed out — see debug log." });
+      }
+    }, 6000);
   }
 }
 
@@ -889,7 +995,13 @@ document.getElementById("new").onclick = () => { chess.reset(); last = null; end
 
 engineSel.addEventListener("change", e => loadEngine(e.target.value));
 
-// Boot
+// ── boot ────────────────────────────────────────────────────────────────────
+dlog("env", "UA: " + navigator.userAgent);
+dlog("env", "IS_WEBKIT: " + IS_WEBKIT);
+dlog("env", "crossOriginIsolated: " + (typeof crossOriginIsolated !== "undefined" ? crossOriginIsolated : "undefined"));
+dlog("env", "SharedArrayBuffer: " + (typeof SharedArrayBuffer !== "undefined" ? "available" : "undefined"));
+dlog("env", "canUseThreaded: " + canUseThreaded());
+
 refreshEngineOptions();
 render();
 loadEngine(engineSel.value);
